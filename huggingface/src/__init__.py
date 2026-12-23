@@ -1,2 +1,0 @@
-"""Marketing Intelligence Agent package."""
-

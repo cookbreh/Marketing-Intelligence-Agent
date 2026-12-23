@@ -6,7 +6,7 @@ import io
 import json
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, BinaryIO
+from typing import Any
 
 import boto3
 import pandas as pd
@@ -29,8 +29,12 @@ class S3DataStore:
         self.s3 = boto3.client(
             "s3",
             region_name=settings.aws_region,
-            aws_access_key_id=settings.aws_access_key_id.get_secret_value() if settings.aws_access_key_id else None,
-            aws_secret_access_key=settings.aws_secret_access_key.get_secret_value() if settings.aws_secret_access_key else None,
+            aws_access_key_id=settings.aws_access_key_id.get_secret_value()
+            if settings.aws_access_key_id
+            else None,
+            aws_secret_access_key=settings.aws_secret_access_key.get_secret_value()
+            if settings.aws_secret_access_key
+            else None,
         )
 
         self.bucket = bucket_name or getattr(settings, "s3_bucket", None) or "marketing-agent-data"
@@ -60,9 +64,7 @@ class S3DataStore:
                     else:
                         self.s3.create_bucket(
                             Bucket=self.bucket,
-                            CreateBucketConfiguration={
-                                "LocationConstraint": settings.aws_region
-                            },
+                            CreateBucketConfiguration={"LocationConstraint": settings.aws_region},
                         )
                     return True
                 except ClientError:

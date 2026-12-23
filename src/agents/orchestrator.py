@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import json
-from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FuturesTimeoutError
 
 from langgraph.graph import END, StateGraph
 
@@ -16,6 +17,9 @@ from src.llm.clients import call_xai_chat
 
 # Agent execution timeout in seconds
 AGENT_TIMEOUT_SECONDS = 30
+
+# Words that ask for sales figures. With a sentiment word, the question needs both agents.
+SALES_FIGURE_KEYWORDS = ("revenue", "sales", "sell", "sold")
 
 
 class Orchestrator:
@@ -150,6 +154,7 @@ class Orchestrator:
         if settings.use_bedrock_for_intent:
             try:
                 from src.aws.bedrock import get_bedrock_client
+
                 bedrock = get_bedrock_client()
                 if bedrock and bedrock.enabled:
                     intent = bedrock.classify_intent_fast(question)
@@ -169,7 +174,7 @@ class Orchestrator:
                     "- 'sentiment': reviews, complaints, feedback, ratings, customer opinions\n"
                     "- 'forecast': predictions, next month, future, trends, projections\n"
                     "- 'multi': questions needing both sales data AND sentiment analysis\n\n"
-                    "Respond with ONLY valid JSON: {\"intent\": \"sales|sentiment|forecast|multi\"}"
+                    'Respond with ONLY valid JSON: {"intent": "sales|sentiment|forecast|multi"}'
                 ),
             },
             {"role": "user", "content": question},
@@ -212,24 +217,53 @@ class Orchestrator:
         q = question.lower()
 
         # Strong forecast indicators
-        forecast_strong = ["forecast", "predict", "next month", "next quarter", "future", "projection", "will be", "expect"]
+        forecast_strong = [
+            "forecast",
+            "predict",
+            "next month",
+            "next quarter",
+            "future",
+            "projection",
+            "will be",
+            "expect",
+        ]
         if any(kw in q for kw in forecast_strong):
             return "forecast"
 
-        # Strong sentiment indicators
-        sentiment_strong = ["review", "complaint", "feedback", "rating", "sentiment", "opinion", "customer say", "customers think", "satisfaction"]
+        # Strong sentiment indicators, together with sales figures if the question asks for both
+        sentiment_strong = [
+            "review",
+            "complaint",
+            "feedback",
+            "rating",
+            "sentiment",
+            "opinion",
+            "customer say",
+            "customers think",
+            "satisfaction",
+        ]
         if any(kw in q for kw in sentiment_strong):
-            return "sentiment"
-
-        # Check for multi (both sales and sentiment keywords)
-        has_sales = any(kw in q for kw in ["revenue", "sales", "sell", "product", "order", "category", "top", "best", "performance"])
-        has_sentiment = any(kw in q for kw in sentiment_strong)
-
-        if has_sales and has_sentiment:
-            return "multi"
+            return "multi" if any(kw in q for kw in SALES_FIGURE_KEYWORDS) else "sentiment"
 
         # Strong sales indicators
-        sales_strong = ["revenue", "sales", "selling", "product", "order", "category", "top", "best", "performance", "growth", "compare", "region", "state", "month", "trend", "driving"]
+        sales_strong = [
+            "revenue",
+            "sales",
+            "selling",
+            "product",
+            "order",
+            "category",
+            "top",
+            "best",
+            "performance",
+            "growth",
+            "compare",
+            "region",
+            "state",
+            "month",
+            "trend",
+            "driving",
+        ]
         if any(kw in q for kw in sales_strong):
             return "sales"
 
@@ -245,15 +279,19 @@ class Orchestrator:
         if any(kw in question_lower for kw in forecast_keywords):
             return "forecast"
 
-        # Check for sentiment keywords
-        sentiment_keywords = ["complaint", "review", "feedback", "rating", "sentiment", "opinion", "customer say"]
+        # Check for sentiment keywords, together with sales figures if the question asks for both
+        sentiment_keywords = [
+            "complaint",
+            "review",
+            "feedback",
+            "rating",
+            "sentiment",
+            "opinion",
+            "customer say",
+        ]
         if any(kw in question_lower for kw in sentiment_keywords):
-            return "sentiment"
-
-        # Check for multi keywords (needs both)
-        if ("revenue" in question_lower or "sales" in question_lower) and \
-           any(kw in question_lower for kw in sentiment_keywords):
-            return "multi"
+            asks_for_sales = any(kw in question_lower for kw in SALES_FIGURE_KEYWORDS)
+            return "multi" if asks_for_sales else "sentiment"
 
         # Default to sales
         return "sales"
@@ -301,4 +339,3 @@ class Orchestrator:
     def invoke(self, query: str) -> AgentState:
         initial_state: AgentState = {"query": query, "messages": []}
         return self.graph.invoke(initial_state)
-

@@ -3,10 +3,11 @@ Redis/Valkey cache for fast query caching.
 Uses AWS ElastiCache Serverless with TLS.
 """
 
-import json
 import hashlib
+import json
 import logging
 from typing import Any
+
 import redis
 
 logger = logging.getLogger(__name__)
@@ -138,14 +139,15 @@ def get_redis_cache() -> RedisCache | None:
         return _redis_cache
 
     from src.config.settings import get_settings
+
     settings = get_settings()
 
-    redis_host = getattr(settings, 'redis_host', None)
+    redis_host = getattr(settings, "redis_host", None)
     if not redis_host:
         return None
 
-    redis_port = getattr(settings, 'redis_port', 6379)
-    redis_ssl = getattr(settings, 'redis_ssl', True)
+    redis_port = getattr(settings, "redis_port", 6379)
+    redis_ssl = getattr(settings, "redis_ssl", True)
 
     _redis_cache = RedisCache(host=redis_host, port=redis_port, ssl=redis_ssl)
     return _redis_cache

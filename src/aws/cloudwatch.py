@@ -7,7 +7,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
 from functools import lru_cache
-from typing import Any, Generator
+from typing import Generator
 
 import boto3
 from botocore.exceptions import ClientError
@@ -18,6 +18,7 @@ from src.config.settings import get_settings
 @dataclass
 class MetricData:
     """Represents a CloudWatch metric data point."""
+
     name: str
     value: float
     unit: str = "Count"
@@ -47,8 +48,12 @@ class CloudWatchMetrics:
         self.client = boto3.client(
             "cloudwatch",
             region_name=settings.aws_region,
-            aws_access_key_id=settings.aws_access_key_id.get_secret_value() if settings.aws_access_key_id else None,
-            aws_secret_access_key=settings.aws_secret_access_key.get_secret_value() if settings.aws_secret_access_key else None,
+            aws_access_key_id=settings.aws_access_key_id.get_secret_value()
+            if settings.aws_access_key_id
+            else None,
+            aws_secret_access_key=settings.aws_secret_access_key.get_secret_value()
+            if settings.aws_secret_access_key
+            else None,
         )
         self._enabled = bool(settings.aws_access_key_id)
         self._buffer: list[MetricData] = []
@@ -102,15 +107,13 @@ class CloudWatchMetrics:
                 "Timestamp": m.timestamp,
             }
             if m.dimensions:
-                data["Dimensions"] = [
-                    {"Name": k, "Value": v} for k, v in m.dimensions.items()
-                ]
+                data["Dimensions"] = [{"Name": k, "Value": v} for k, v in m.dimensions.items()]
             metric_data.append(data)
 
         try:
             # CloudWatch allows max 1000 metrics per request
             for i in range(0, len(metric_data), 1000):
-                batch = metric_data[i:i + 1000]
+                batch = metric_data[i : i + 1000]
                 self.client.put_metric_data(
                     Namespace=self.NAMESPACE,
                     MetricData=batch,
@@ -218,20 +221,30 @@ class CloudWatchMetrics:
             "widgets": [
                 {
                     "type": "metric",
-                    "x": 0, "y": 0, "width": 12, "height": 6,
+                    "x": 0,
+                    "y": 0,
+                    "width": 12,
+                    "height": 6,
                     "properties": {
                         "title": "Query Volume & Latency",
                         "metrics": [
                             [self.NAMESPACE, self.QUERY_COUNT, {"stat": "Sum", "period": 300}],
-                            [self.NAMESPACE, self.QUERY_LATENCY, {"stat": "Average", "period": 300, "yAxis": "right"}],
+                            [
+                                self.NAMESPACE,
+                                self.QUERY_LATENCY,
+                                {"stat": "Average", "period": 300, "yAxis": "right"},
+                            ],
                         ],
                         "view": "timeSeries",
                         "region": get_settings().aws_region,
-                    }
+                    },
                 },
                 {
                     "type": "metric",
-                    "x": 12, "y": 0, "width": 12, "height": 6,
+                    "x": 12,
+                    "y": 0,
+                    "width": 12,
+                    "height": 6,
                     "properties": {
                         "title": "Cache Performance",
                         "metrics": [
@@ -240,25 +253,49 @@ class CloudWatchMetrics:
                         ],
                         "view": "timeSeries",
                         "region": get_settings().aws_region,
-                    }
+                    },
                 },
                 {
                     "type": "metric",
-                    "x": 0, "y": 6, "width": 12, "height": 6,
+                    "x": 0,
+                    "y": 6,
+                    "width": 12,
+                    "height": 6,
                     "properties": {
                         "title": "Agent Invocations",
                         "metrics": [
-                            [self.NAMESPACE, self.AGENT_INVOCATION, "Agent", "sales", {"stat": "Sum"}],
-                            [self.NAMESPACE, self.AGENT_INVOCATION, "Agent", "sentiment", {"stat": "Sum"}],
-                            [self.NAMESPACE, self.AGENT_INVOCATION, "Agent", "forecast", {"stat": "Sum"}],
+                            [
+                                self.NAMESPACE,
+                                self.AGENT_INVOCATION,
+                                "Agent",
+                                "sales",
+                                {"stat": "Sum"},
+                            ],
+                            [
+                                self.NAMESPACE,
+                                self.AGENT_INVOCATION,
+                                "Agent",
+                                "sentiment",
+                                {"stat": "Sum"},
+                            ],
+                            [
+                                self.NAMESPACE,
+                                self.AGENT_INVOCATION,
+                                "Agent",
+                                "forecast",
+                                {"stat": "Sum"},
+                            ],
                         ],
                         "view": "timeSeries",
                         "region": get_settings().aws_region,
-                    }
+                    },
                 },
                 {
                     "type": "metric",
-                    "x": 12, "y": 6, "width": 12, "height": 6,
+                    "x": 12,
+                    "y": 6,
+                    "width": 12,
+                    "height": 6,
                     "properties": {
                         "title": "LLM Cost",
                         "metrics": [
@@ -266,11 +303,14 @@ class CloudWatchMetrics:
                         ],
                         "view": "timeSeries",
                         "region": get_settings().aws_region,
-                    }
+                    },
                 },
                 {
                     "type": "metric",
-                    "x": 0, "y": 12, "width": 24, "height": 3,
+                    "x": 0,
+                    "y": 12,
+                    "width": 24,
+                    "height": 3,
                     "properties": {
                         "title": "Errors",
                         "metrics": [
@@ -278,7 +318,7 @@ class CloudWatchMetrics:
                         ],
                         "view": "singleValue",
                         "region": get_settings().aws_region,
-                    }
+                    },
                 },
             ]
         }
@@ -298,7 +338,6 @@ class CloudWatchMetrics:
             return []
 
         created_alarms = []
-        settings = get_settings()
 
         alarms = [
             {

@@ -2,14 +2,12 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
-import time
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 import httpx
 import numpy as np
@@ -39,7 +37,7 @@ st.set_page_config(
     page_title="Marketing Intelligence Platform",
     page_icon="M",
     layout="wide",
-    initial_sidebar_state="collapsed"
+    initial_sidebar_state="collapsed",
 )
 load_css()
 
@@ -98,6 +96,7 @@ if "show_onboarding" not in st.session_state:
 
 
 # ============== HELPER FUNCTIONS ==============
+
 
 def save_chat_history():
     """Save current chat history to persistent storage."""
@@ -236,27 +235,33 @@ def get_suggested_questions(query: str, answer: str) -> List[str]:
 
     # Sales-related suggestions
     if any(kw in query_lower for kw in ["revenue", "sales", "product", "category"]):
-        suggestions.extend([
-            "How does this compare to last quarter?",
-            "What's driving this trend?",
-            "Show me the top performing regions",
-        ])
+        suggestions.extend(
+            [
+                "How does this compare to last quarter?",
+                "What's driving this trend?",
+                "Show me the top performing regions",
+            ]
+        )
 
     # Sentiment-related suggestions
     if any(kw in query_lower for kw in ["review", "sentiment", "complaint", "feedback"]):
-        suggestions.extend([
-            "What are the main customer pain points?",
-            "How has sentiment changed over time?",
-            "Which products have the best ratings?",
-        ])
+        suggestions.extend(
+            [
+                "What are the main customer pain points?",
+                "How has sentiment changed over time?",
+                "Which products have the best ratings?",
+            ]
+        )
 
     # Forecast-related suggestions
     if any(kw in query_lower for kw in ["forecast", "predict", "future", "trend"]):
-        suggestions.extend([
-            "What factors influence this prediction?",
-            "Show historical accuracy of forecasts",
-            "What if we increase marketing spend?",
-        ])
+        suggestions.extend(
+            [
+                "What factors influence this prediction?",
+                "Forecast revenue for the next 6 months",
+                "What was revenue in each month?",
+            ]
+        )
 
     return suggestions[:3]
 
@@ -292,16 +297,19 @@ def render_chat_message(msg: Dict[str, Any], is_user: bool = False, msg_idx: int
         timestamp_str = ""
 
     if is_user:
-        st.markdown(f"""
+        st.markdown(
+            f"""
         <div class="chat-message {msg_class}">
             <div class="chat-sender">{sender} <span style="float:right; font-size:0.65rem; opacity:0.5;">{timestamp_str}</span></div>
-            <div class="chat-content">{msg.get('query', '')}</div>
+            <div class="chat-content">{msg.get("query", "")}</div>
         </div>
-        """, unsafe_allow_html=True)
+        """,
+            unsafe_allow_html=True,
+        )
     else:
         badges = get_intent_badge(msg.get("agents_used", []))
-        answer = msg.get('answer', '')
-        confidence = msg.get('confidence', 0.5)
+        answer = msg.get("answer", "")
+        confidence = msg.get("confidence", 0.5)
 
         # Get confidence label and color
         if confidence >= 0.8:
@@ -317,7 +325,8 @@ def render_chat_message(msg: Dict[str, Any], is_user: bool = False, msg_idx: int
         conf_percent = int(confidence * 100)
 
         # Render header with confidence indicator
-        st.markdown(f"""
+        st.markdown(
+            f"""
         <div class="chat-message {msg_class}">
             <div class="chat-sender">
                 {sender} {badges}
@@ -328,33 +337,41 @@ def render_chat_message(msg: Dict[str, Any], is_user: bool = False, msg_idx: int
                 <span style="float:right; font-size:0.65rem; opacity:0.5;">{timestamp_str}</span>
             </div>
         </div>
-        """, unsafe_allow_html=True)
+        """,
+            unsafe_allow_html=True,
+        )
 
         # Use Streamlit's native markdown for rich formatting
         st.markdown(answer)
 
         # Rich media: Show sources as expandable section
-        sources = msg.get('sources', [])
+        sources = msg.get("sources", [])
         if sources:
             with st.expander("View sources", expanded=False):
                 for i, source in enumerate(sources[:5]):
-                    st.markdown(f"""
+                    st.markdown(
+                        f"""
                     <div class="source-card">
-                        <div class="source-title">Source {i+1}</div>
-                        <div class="source-text">{source.get('text', source.get('content', ''))[:200]}...</div>
+                        <div class="source-title">Source {i + 1}</div>
+                        <div class="source-text">{source.get("text", source.get("content", ""))[:200]}...</div>
                     </div>
-                    """, unsafe_allow_html=True)
+                    """,
+                        unsafe_allow_html=True,
+                    )
 
         # Rich media: Show execution metrics
-        exec_time = msg.get('execution_time', 0)
-        cost = msg.get('cost', 0)
+        exec_time = msg.get("execution_time", 0)
+        cost = msg.get("cost", 0)
         if exec_time > 0 or cost > 0:
-            st.markdown(f"""
+            st.markdown(
+                f"""
             <div class="response-meta">
                 <span>Response time: {exec_time:.2f}s</span>
-                {f'<span style="margin-left: 15px;">Cost: ${cost:.4f}</span>' if cost > 0 else ''}
+                {f'<span style="margin-left: 15px;">Cost: ${cost:.4f}</span>' if cost > 0 else ""}
             </div>
-            """, unsafe_allow_html=True)
+            """,
+                unsafe_allow_html=True,
+            )
 
 
 def render_chart(chart_data: Dict[str, Any], chart_key: str = None):
@@ -377,13 +394,19 @@ def render_chart(chart_data: Dict[str, Any], chart_key: str = None):
     if chart_type == "line":
         if "type" in df.columns:
             fig = px.line(
-                df, x=x_field, y=y_field, color="type",
-                title=title, template=layout_template,
+                df,
+                x=x_field,
+                y=y_field,
+                color="type",
+                title=title,
+                template=layout_template,
                 markers=True,
-                color_discrete_map={"historical": "#6482ff", "forecast": "#22c55e"}
+                color_discrete_map={"historical": "#6482ff", "forecast": "#22c55e"},
             )
         else:
-            fig = px.line(df, x=x_field, y=y_field, title=title, template=layout_template, markers=True)
+            fig = px.line(
+                df, x=x_field, y=y_field, title=title, template=layout_template, markers=True
+            )
     elif chart_type == "bar":
         fig = px.bar(df, x=x_field, y=y_field, title=title, template=layout_template)
     elif chart_type == "pie":
@@ -422,7 +445,8 @@ def record_feedback(query: str, response: str, rating: str, agents: List[str], i
 
 def render_thinking_animation(stage: str = "Analyzing your question"):
     """Render thinking animation with bouncing dots."""
-    st.markdown(f"""
+    st.markdown(
+        f"""
     <div class="thinking-container">
         <div class="thinking-avatar" style="font-family: monospace; font-weight: 700; font-size: 1rem;">AI</div>
         <div class="thinking-content">
@@ -434,7 +458,9 @@ def render_thinking_animation(stage: str = "Analyzing your question"):
             </div>
         </div>
     </div>
-    """, unsafe_allow_html=True)
+    """,
+        unsafe_allow_html=True,
+    )
 
 
 def render_loading_skeleton():
@@ -458,7 +484,8 @@ def render_confidence_indicator(confidence: float):
         icon = "?"
 
     pct = int(confidence * 100)
-    st.markdown(f"""
+    st.markdown(
+        f"""
     <div class="confidence-badge {level}">
         <span>{icon}</span>
         <span>{label}</span>
@@ -467,16 +494,19 @@ def render_confidence_indicator(confidence: float):
     <div class="confidence-bar">
         <div class="confidence-fill {level}" style="width: {pct}%;"></div>
     </div>
-    """, unsafe_allow_html=True)
+    """,
+        unsafe_allow_html=True,
+    )
 
 
 def render_onboarding():
     """Render interactive onboarding for first-time users."""
-    st.markdown("""
+    st.markdown(
+        """
     <div class="onboarding-overlay">
         <div class="onboarding-header">
             <div class="onboarding-title">Welcome to the Marketing Intelligence Platform</div>
-            <div class="onboarding-subtitle">Enterprise-grade analytics for sales, sentiment, and forecasting</div>
+            <div class="onboarding-subtitle">Ask about sales, customer reviews and forecasts</div>
         </div>
         <div class="onboarding-steps">
             <div class="onboarding-step">
@@ -501,11 +531,15 @@ def render_onboarding():
             </div>
         </div>
     </div>
-    """, unsafe_allow_html=True)
+    """,
+        unsafe_allow_html=True,
+    )
 
     col1, col2, col3 = st.columns([1, 2, 1])
     with col2:
-        if st.button("Get Started", type="primary", use_container_width=True, key="start_onboarding"):
+        if st.button(
+            "Get Started", type="primary", use_container_width=True, key="start_onboarding"
+        ):
             st.session_state.show_onboarding = False
             st.session_state.onboarding_completed = True
             st.rerun()
@@ -517,115 +551,139 @@ def render_onboarding():
     st.markdown("</div>", unsafe_allow_html=True)
 
 
-def copy_to_clipboard(text: str, key: str):
-    """Create a copy button that copies text to clipboard."""
-    st.markdown(f"""
-    <button onclick="navigator.clipboard.writeText(`{text.replace('`', '\\`')}`)"
-            class="copy-btn" title="Copy to clipboard">
-        Copy
-    </button>
-    """, unsafe_allow_html=True)
-
-
 # ============== HEADER ==============
 
-st.markdown("""
+st.markdown(
+    """
 <div class="header-container">
     <h1 class="header-title">Marketing Intelligence Platform</h1>
-    <p class="header-subtitle">Enterprise analytics powered by LangGraph and RAG architecture</p>
+    <p class="header-subtitle">Sales, reviews and forecasts for almost 100,000 real orders, with LangGraph and RAG</p>
 </div>
-""", unsafe_allow_html=True)
+""",
+    unsafe_allow_html=True,
+)
 
 
 # ============== MAIN TABS ==============
 
-tab_dashboard, tab_chat, tab_explorer, tab_system = st.tabs([
-    "Dashboard", "Analyst", "Data Explorer", "System"
-])
+tab_dashboard, tab_chat, tab_explorer, tab_system = st.tabs(
+    ["Dashboard", "Analyst", "Data Explorer", "System"]
+)
 
 
 # ============== TAB 0: DASHBOARD (NEW) ==============
 with tab_dashboard:
-    st.markdown('<div class="section-title">Executive Summary <span class="section-badge">KPIs</span></div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="section-title">Executive Summary <span class="section-badge">KPIs</span></div>',
+        unsafe_allow_html=True,
+    )
 
     stats = get_api_stats()
 
     if stats:
         # Top KPI metrics
+        period = f"{stats.get('date_range_start', '')[:7]} to {stats.get('date_range_end', '')[:7]}"
         col1, col2, col3, col4, col5 = st.columns(5)
 
         with col1:
-            total_orders = stats.get('total_orders', 0)
-            st.markdown(f"""
+            total_orders = stats.get("total_orders", 0)
+            st.markdown(
+                f"""
             <div class="kpi-card">
                 <div class="kpi-icon-text">ORD</div>
                 <div class="kpi-value">{total_orders:,}</div>
                 <div class="kpi-label">Total Orders</div>
-                <div class="kpi-delta positive">+12.3% vs last period</div>
+                <div class="kpi-delta neutral">{period}</div>
             </div>
-            """, unsafe_allow_html=True)
+            """,
+                unsafe_allow_html=True,
+            )
 
         with col2:
-            total_revenue = stats.get('total_revenue', 0)
-            st.markdown(f"""
+            total_revenue = stats.get("total_revenue", 0)
+            st.markdown(
+                f"""
             <div class="kpi-card">
                 <div class="kpi-icon-text">REV</div>
-                <div class="kpi-value">R$ {total_revenue/1000000:.1f}M</div>
+                <div class="kpi-value">R$ {total_revenue / 1000000:.1f}M</div>
                 <div class="kpi-label">Total Revenue</div>
-                <div class="kpi-delta positive">+8.7% vs last period</div>
+                <div class="kpi-delta neutral">{period}</div>
             </div>
-            """, unsafe_allow_html=True)
+            """,
+                unsafe_allow_html=True,
+            )
 
         with col3:
-            avg_rating = stats.get('avg_rating', 0)
-            st.markdown(f"""
+            avg_rating = stats.get("avg_rating", 0)
+            st.markdown(
+                f"""
             <div class="kpi-card">
                 <div class="kpi-icon-text">RTG</div>
                 <div class="kpi-value">{avg_rating:.1f}</div>
                 <div class="kpi-label">Avg Rating</div>
-                <div class="kpi-delta {'positive' if avg_rating >= 4 else 'negative'}">{"Good" if avg_rating >= 4 else "Needs improvement"}</div>
+                <div class="kpi-delta {"positive" if avg_rating >= 4 else "negative"}">{"Good" if avg_rating >= 4 else "Needs improvement"}</div>
             </div>
-            """, unsafe_allow_html=True)
+            """,
+                unsafe_allow_html=True,
+            )
 
         with col4:
-            total_reviews = stats.get('total_reviews', 0)
-            st.markdown(f"""
+            total_reviews = stats.get("total_reviews", 0)
+            st.markdown(
+                f"""
             <div class="kpi-card">
                 <div class="kpi-icon-text">REV</div>
                 <div class="kpi-value">{total_reviews:,}</div>
                 <div class="kpi-label">Customer Reviews</div>
                 <div class="kpi-delta neutral">Analyzed</div>
             </div>
-            """, unsafe_allow_html=True)
+            """,
+                unsafe_allow_html=True,
+            )
 
         with col5:
-            total_categories = stats.get('total_categories', 0)
-            st.markdown(f"""
+            total_categories = stats.get("total_categories", 0)
+            st.markdown(
+                f"""
             <div class="kpi-card">
                 <div class="kpi-icon-text">CAT</div>
                 <div class="kpi-value">{total_categories}</div>
                 <div class="kpi-label">Categories</div>
                 <div class="kpi-delta neutral">Active</div>
             </div>
-            """, unsafe_allow_html=True)
+            """,
+                unsafe_allow_html=True,
+            )
 
         st.markdown("---")
 
         # Anomaly Alerts Section
-        st.markdown('<div class="section-title">Alerts & Anomalies <span class="section-badge alert">Live</span></div>', unsafe_allow_html=True)
+        st.markdown(
+            '<div class="section-title">Alerts & Anomalies</div>',
+            unsafe_allow_html=True,
+        )
 
         anomalies = stats.get("anomalies", [])
         if anomalies:
             for anomaly in anomalies[:5]:
                 alert_type = anomaly.get("type", "info")
-                alert_label = "ALERT" if alert_type == "critical" else "WARN" if alert_type == "warning" else "INFO"
-                st.markdown(f"""
+                alert_label = (
+                    "ALERT"
+                    if alert_type == "critical"
+                    else "WARN"
+                    if alert_type == "warning"
+                    else "INFO"
+                )
+                st.markdown(
+                    f"""
                 <div class="alert-card {alert_type}">
                     <span class="alert-icon">[{alert_label}]</span>
-                    <span class="alert-message">{anomaly.get('message', '')}</span>
-                    <span class="alert-time">{anomaly.get('time', '')}</span>
+                    <span class="alert-message">{anomaly.get("message", "")}</span>
+                    <span class="alert-time">{anomaly.get("time", "")}</span>
                 </div>
-                """, unsafe_allow_html=True)
+                """,
+                    unsafe_allow_html=True,
+                )
         else:
             # Show sample alerts based on data analysis
             monthly_revenue = stats.get("monthly_revenue", [])
@@ -637,28 +695,37 @@ with tab_dashboard:
                 if abs(change) > 20:
                     alert_type = "warning" if change < 0 else "positive"
                     alert_label = "[WARN]" if change < 0 else "[UP]"
-                    st.markdown(f"""
+                    st.markdown(
+                        f"""
                     <div class="alert-card {alert_type}">
                         <span class="alert-icon">{alert_label}</span>
                         <span class="alert-message">Revenue {change:+.1f}% month-over-month - {"significant decline detected" if change < 0 else "strong growth detected"}</span>
                     </div>
-                    """, unsafe_allow_html=True)
+                    """,
+                        unsafe_allow_html=True,
+                    )
 
             # Rating alert
             if avg_rating < 4.0:
-                st.markdown("""
+                st.markdown(
+                    """
                 <div class="alert-card warning">
                     <span class="alert-icon">[WARN]</span>
                     <span class="alert-message">Average rating below 4.0 - consider reviewing customer feedback</span>
                 </div>
-                """, unsafe_allow_html=True)
+                """,
+                    unsafe_allow_html=True,
+                )
             else:
-                st.markdown("""
+                st.markdown(
+                    """
                 <div class="alert-card positive">
                     <span class="alert-icon">[OK]</span>
                     <span class="alert-message">All metrics within normal ranges - no anomalies detected</span>
                 </div>
-                """, unsafe_allow_html=True)
+                """,
+                    unsafe_allow_html=True,
+                )
 
         st.markdown("---")
 
@@ -679,31 +746,35 @@ with tab_dashboard:
                 fig = go.Figure()
 
                 # Add gradient area chart
-                fig.add_trace(go.Scatter(
-                    x=df_monthly["month"],
-                    y=df_monthly["revenue"],
-                    fill="tozeroy",
-                    mode="lines+markers",
-                    line=dict(color="#6482ff", width=3),
-                    fillcolor="rgba(100, 130, 255, 0.2)",
-                    marker=dict(size=10, color="#6482ff", line=dict(width=2, color="white")),
-                    name="Revenue",
-                    hovertemplate="<b>%{x}</b><br>Revenue: R$ %{y:,.0f}<extra></extra>"
-                ))
+                fig.add_trace(
+                    go.Scatter(
+                        x=df_monthly["month"],
+                        y=df_monthly["revenue"],
+                        fill="tozeroy",
+                        mode="lines+markers",
+                        line=dict(color="#6482ff", width=3),
+                        fillcolor="rgba(100, 130, 255, 0.2)",
+                        marker=dict(size=10, color="#6482ff", line=dict(width=2, color="white")),
+                        name="Revenue",
+                        hovertemplate="<b>%{x}</b><br>Revenue: R$ %{y:,.0f}<extra></extra>",
+                    )
+                )
 
                 # Add trend line
                 if len(df_monthly) >= 2:
                     x_numeric = list(range(len(df_monthly)))
                     z = np.polyfit(x_numeric, df_monthly["revenue"].values, 1)
                     p = np.poly1d(z)
-                    fig.add_trace(go.Scatter(
-                        x=df_monthly["month"],
-                        y=p(x_numeric),
-                        mode="lines",
-                        line=dict(color="#f59e0b", width=2, dash="dash"),
-                        name="Trend",
-                        hoverinfo="skip"
-                    ))
+                    fig.add_trace(
+                        go.Scatter(
+                            x=df_monthly["month"],
+                            y=p(x_numeric),
+                            mode="lines",
+                            line=dict(color="#f59e0b", width=2, dash="dash"),
+                            name="Trend",
+                            hoverinfo="skip",
+                        )
+                    )
 
                 # Add annotation for latest value
                 latest_val = df_monthly["revenue"].iloc[-1]
@@ -711,13 +782,13 @@ with tab_dashboard:
                 fig.add_annotation(
                     x=latest_month,
                     y=latest_val,
-                    text=f"R$ {latest_val/1000000:.2f}M",
+                    text=f"R$ {latest_val / 1000000:.2f}M",
                     showarrow=True,
                     arrowhead=2,
                     arrowcolor="#6482ff",
                     font=dict(color="white", size=12),
                     bgcolor="rgba(100, 130, 255, 0.8)",
-                    borderpad=4
+                    borderpad=4,
                 )
 
                 fig.update_layout(
@@ -726,10 +797,11 @@ with tab_dashboard:
                     paper_bgcolor="rgba(10, 10, 15, 0.5)",
                     margin=dict(l=10, r=10, t=30, b=10),
                     height=220,
-                    xaxis_title="", yaxis_title="",
+                    xaxis_title="",
+                    yaxis_title="",
                     showlegend=False,
                     yaxis=dict(gridcolor="rgba(255,255,255,0.1)"),
-                    xaxis=dict(gridcolor="rgba(255,255,255,0.05)")
+                    xaxis=dict(gridcolor="rgba(255,255,255,0.05)"),
                 )
                 st.plotly_chart(fig, use_container_width=True, key="dash_revenue_trend")
 
@@ -743,8 +815,8 @@ with tab_dashboard:
                 total_rev = df_cat["revenue"].sum()
                 df_cat["percentage"] = (df_cat["revenue"] / total_rev * 100).round(1)
                 df_cat["label"] = df_cat.apply(
-                    lambda x: f"{x['category'].replace('_', ' ').title()}<br>R$ {x['revenue']/1000000:.1f}M ({x['percentage']}%)",
-                    axis=1
+                    lambda x: f"{x['category'].replace('_', ' ').title()}<br>R$ {x['revenue'] / 1000000:.1f}M ({x['percentage']}%)",
+                    axis=1,
                 )
 
                 # Treemap for better visual impact
@@ -753,9 +825,9 @@ with tab_dashboard:
                     path=["category"],
                     values="revenue",
                     color="revenue",
-                    color_continuous_scale=["#134e4a", "#14b8a6", "#22c55e", "#86efac"],
+                    color_continuous_scale=["#134e4a", "#0f766e", "#15803d"],
                     template="plotly_dark",
-                    custom_data=["label"]
+                    custom_data=["label"],
                 )
 
                 fig.update_traces(
@@ -763,7 +835,7 @@ with tab_dashboard:
                     textposition="middle center",
                     textfont=dict(size=11, color="white"),
                     hovertemplate="<b>%{label}</b><br>Revenue: R$ %{value:,.0f}<extra></extra>",
-                    marker=dict(cornerradius=5)
+                    marker=dict(cornerradius=5),
                 )
 
                 fig.update_layout(
@@ -771,14 +843,17 @@ with tab_dashboard:
                     paper_bgcolor="rgba(10, 10, 15, 0.5)",
                     margin=dict(l=5, r=5, t=5, b=5),
                     height=220,
-                    coloraxis_showscale=False
+                    coloraxis_showscale=False,
                 )
                 st.plotly_chart(fig, use_container_width=True, key="dash_top_categories")
 
         st.markdown("---")
 
         # AI Insights Panel - Story-driven insights from data
-        st.markdown('<div class="section-title">AI Insights <span class="section-badge">Auto-generated</span></div>', unsafe_allow_html=True)
+        st.markdown(
+            '<div class="section-title">AI Insights <span class="section-badge">Auto-generated</span></div>',
+            unsafe_allow_html=True,
+        )
 
         col_insight1, col_insight2 = st.columns(2)
 
@@ -791,81 +866,106 @@ with tab_dashboard:
 
             # Revenue trend insight
             if monthly_revenue and len(monthly_revenue) >= 2:
-                last_3_months = monthly_revenue[-3:] if len(monthly_revenue) >= 3 else monthly_revenue
+                last_3_months = (
+                    monthly_revenue[-3:] if len(monthly_revenue) >= 3 else monthly_revenue
+                )
                 avg_recent = sum(m.get("revenue", 0) for m in last_3_months) / len(last_3_months)
-                prev_3_months = monthly_revenue[-6:-3] if len(monthly_revenue) >= 6 else monthly_revenue[:3]
-                avg_prev = sum(m.get("revenue", 0) for m in prev_3_months) / max(len(prev_3_months), 1)
+                prev_3_months = (
+                    monthly_revenue[-6:-3] if len(monthly_revenue) >= 6 else monthly_revenue[:3]
+                )
+                avg_prev = sum(m.get("revenue", 0) for m in prev_3_months) / max(
+                    len(prev_3_months), 1
+                )
                 if avg_prev > 0:
                     change = ((avg_recent - avg_prev) / avg_prev) * 100
                     if change > 10:
-                        insights.append({
-                            "icon": "+",
-                            "title": "Revenue Momentum",
-                            "desc": f"Strong growth detected: +{change:.1f}% vs previous quarter",
-                            "type": "positive"
-                        })
+                        insights.append(
+                            {
+                                "icon": "+",
+                                "title": "Revenue Momentum",
+                                "desc": f"Strong growth detected: +{change:.1f}% vs previous quarter",
+                                "type": "positive",
+                            }
+                        )
                     elif change < -10:
-                        insights.append({
-                            "icon": "-",
-                            "title": "Revenue Alert",
-                            "desc": f"Revenue declined {change:.1f}% - review pricing or marketing strategy",
-                            "type": "warning"
-                        })
+                        insights.append(
+                            {
+                                "icon": "-",
+                                "title": "Revenue Alert",
+                                "desc": f"Revenue declined {abs(change):.1f}% - review pricing or marketing strategy",
+                                "type": "warning",
+                            }
+                        )
                     else:
-                        insights.append({
-                            "icon": "=",
-                            "title": "Stable Performance",
-                            "desc": f"Revenue is steady ({change:+.1f}%) - consider growth initiatives",
-                            "type": "info"
-                        })
+                        insights.append(
+                            {
+                                "icon": "=",
+                                "title": "Stable Performance",
+                                "desc": f"Revenue is steady ({change:+.1f}%) - consider growth initiatives",
+                                "type": "info",
+                            }
+                        )
 
             # Category concentration insight
             if top_categories and len(top_categories) >= 3:
                 total_cat_revenue = sum(c.get("revenue", 0) for c in top_categories)
                 top_3_revenue = sum(c.get("revenue", 0) for c in top_categories[:3])
-                concentration = (top_3_revenue / total_cat_revenue * 100) if total_cat_revenue > 0 else 0
+                concentration = (
+                    (top_3_revenue / total_cat_revenue * 100) if total_cat_revenue > 0 else 0
+                )
                 if concentration > 70:
-                    insights.append({
-                        "icon": "!",
-                        "title": "Revenue Concentration",
-                        "desc": f"Top 3 categories = {concentration:.0f}% of revenue. Diversify to reduce risk.",
-                        "type": "warning"
-                    })
+                    insights.append(
+                        {
+                            "icon": "!",
+                            "title": "Revenue Concentration",
+                            "desc": f"Top 3 categories = {concentration:.0f}% of revenue. Diversify to reduce risk.",
+                            "type": "warning",
+                        }
+                    )
                 else:
-                    insights.append({
-                        "icon": "OK",
-                        "title": "Healthy Diversification",
-                        "desc": f"Good category mix: top 3 = {concentration:.0f}% of total revenue",
-                        "type": "positive"
-                    })
+                    insights.append(
+                        {
+                            "icon": "OK",
+                            "title": "Healthy Diversification",
+                            "desc": f"Good category mix: top 3 = {concentration:.0f}% of total revenue",
+                            "type": "positive",
+                        }
+                    )
 
             # Rating insight
             if avg_rating >= 4.5:
-                insights.append({
-                    "icon": "*",
-                    "title": "Excellent Satisfaction",
-                    "desc": f"Customer rating {avg_rating:.1f}/5 - leverage for marketing testimonials",
-                    "type": "positive"
-                })
+                insights.append(
+                    {
+                        "icon": "*",
+                        "title": "Excellent Satisfaction",
+                        "desc": f"Customer rating {avg_rating:.1f}/5 - leverage for marketing testimonials",
+                        "type": "positive",
+                    }
+                )
             elif avg_rating < 3.5:
-                insights.append({
-                    "icon": "!",
-                    "title": "Satisfaction Opportunity",
-                    "desc": f"Rating {avg_rating:.1f}/5 below benchmark - prioritize customer experience",
-                    "type": "warning"
-                })
+                insights.append(
+                    {
+                        "icon": "!",
+                        "title": "Satisfaction Opportunity",
+                        "desc": f"Rating {avg_rating:.1f}/5 below benchmark - prioritize customer experience",
+                        "type": "warning",
+                    }
+                )
 
             # Display insights
             for insight in insights[:2]:
-                st.markdown(f"""
-                <div class="insight-card {insight['type']}">
-                    <div class="insight-icon">{insight['icon']}</div>
+                st.markdown(
+                    f"""
+                <div class="insight-card {insight["type"]}">
+                    <div class="insight-icon">{insight["icon"]}</div>
                     <div class="insight-content">
-                        <div class="insight-title">{insight['title']}</div>
-                        <div class="insight-desc">{insight['desc']}</div>
+                        <div class="insight-title">{insight["title"]}</div>
+                        <div class="insight-desc">{insight["desc"]}</div>
                     </div>
                 </div>
-                """, unsafe_allow_html=True)
+                """,
+                    unsafe_allow_html=True,
+                )
 
         with col_insight2:
             # Performance comparison mini-widget
@@ -882,44 +982,59 @@ with tab_dashboard:
 
                 col_cur, col_prev = st.columns(2)
                 with col_cur:
-                    st.markdown(f"""
+                    st.markdown(
+                        f"""
                     <div class="mini-stat-card">
                         <div class="mini-stat-label">Last 3 Months</div>
-                        <div class="mini-stat-value">R$ {last_total/1000000:.2f}M</div>
+                        <div class="mini-stat-value">R$ {last_total / 1000000:.2f}M</div>
                     </div>
-                    """, unsafe_allow_html=True)
+                    """,
+                        unsafe_allow_html=True,
+                    )
                 with col_prev:
-                    st.markdown(f"""
+                    st.markdown(
+                        f"""
                     <div class="mini-stat-card">
                         <div class="mini-stat-label">Previous 3 Months</div>
-                        <div class="mini-stat-value">R$ {prev_total/1000000:.2f}M</div>
+                        <div class="mini-stat-value">R$ {prev_total / 1000000:.2f}M</div>
                     </div>
-                    """, unsafe_allow_html=True)
+                    """,
+                        unsafe_allow_html=True,
+                    )
 
                 # Change indicator
                 change_class = "positive" if pct_change >= 0 else "negative"
                 change_icon = "UP" if pct_change >= 0 else "DOWN"
-                st.markdown(f"""
+                st.markdown(
+                    f"""
                 <div class="change-indicator {change_class}">
                     {change_icon} <span class="change-value">{pct_change:+.1f}%</span> quarter-over-quarter
                 </div>
-                """, unsafe_allow_html=True)
+                """,
+                    unsafe_allow_html=True,
+                )
 
             # Top performer highlight
             if top_categories:
                 top_cat = top_categories[0]
-                st.markdown(f"""
+                st.markdown(
+                    f"""
                 <div class="highlight-card">
                     <div class="highlight-label">#1 Top Category</div>
-                    <div class="highlight-value">{top_cat.get('category', 'N/A')}</div>
-                    <div class="highlight-detail">R$ {top_cat.get('revenue', 0):,.0f}</div>
+                    <div class="highlight-value">{top_cat.get("category", "N/A")}</div>
+                    <div class="highlight-detail">R$ {top_cat.get("revenue", 0):,.0f}</div>
                 </div>
-                """, unsafe_allow_html=True)
+                """,
+                    unsafe_allow_html=True,
+                )
 
         st.markdown("---")
 
         # Recent Activity Feed
-        st.markdown('<div class="section-title">Recent Activity <span class="section-badge">Live</span></div>', unsafe_allow_html=True)
+        st.markdown(
+            '<div class="section-title">Recent Activity</div>',
+            unsafe_allow_html=True,
+        )
 
         # Get recent queries from chat history
         history_manager = get_history_manager()
@@ -931,19 +1046,23 @@ with tab_dashboard:
             messages = history_manager.load_session(session_id)
             for msg in messages[-3:]:  # Last 3 from each session
                 if msg.get("role") == "user":
-                    recent_activities.append({
-                        "type": "query",
-                        "text": msg.get("query", "")[:60],
-                        "time": msg.get("timestamp", ""),
-                    })
+                    recent_activities.append(
+                        {
+                            "type": "query",
+                            "text": msg.get("query", "")[:60],
+                            "time": msg.get("timestamp", ""),
+                        }
+                    )
                 elif msg.get("role") == "assistant":
                     agents = msg.get("agents_used", [])
                     if agents:
-                        recent_activities.append({
-                            "type": "analysis",
-                            "text": f"Analysis completed using {', '.join(agents)}",
-                            "time": msg.get("timestamp", ""),
-                        })
+                        recent_activities.append(
+                            {
+                                "type": "analysis",
+                                "text": f"Analysis completed using {', '.join(agents)}",
+                                "time": msg.get("timestamp", ""),
+                            }
+                        )
 
         # Sort by time and take most recent
         recent_activities.sort(key=lambda x: x.get("time", ""), reverse=True)
@@ -959,19 +1078,25 @@ with tab_dashboard:
                     except Exception:
                         pass
 
-                st.markdown(f"""
+                st.markdown(
+                    f"""
                 <div class="activity-item">
                     <span class="activity-icon">{icon}</span>
-                    <span class="activity-text">{activity['text']}...</span>
+                    <span class="activity-text">{activity["text"]}...</span>
                     <span class="activity-time">{time_str}</span>
                 </div>
-                """, unsafe_allow_html=True)
+                """,
+                    unsafe_allow_html=True,
+                )
         else:
-            st.markdown("""
+            st.markdown(
+                """
             <div class="activity-empty">
                 <span>No recent activity. Start asking questions in the Chat tab!</span>
             </div>
-            """, unsafe_allow_html=True)
+            """,
+                unsafe_allow_html=True,
+            )
     else:
         st.warning("Unable to fetch dashboard data. Make sure the API is running.")
 
@@ -1024,7 +1149,7 @@ with tab_chat:
                 f"{'>' if is_current else '-'} {preview or 'New chat'}...\n{time_str}",
                 key=f"session_{session_id}",
                 use_container_width=True,
-                disabled=is_current
+                disabled=is_current,
             ):
                 st.session_state.session_id = session_id
                 st.session_state.chat_history = history_manager.load_session(session_id)
@@ -1063,7 +1188,9 @@ with tab_chat:
         # Quick Questions - collapsible section
         # Using a button to toggle state (avoids widget state conflicts)
         toggle_icon = "v" if st.session_state.quick_questions_open else ">"
-        if st.button(f"{toggle_icon}  Quick Questions", key="quick_questions_btn", use_container_width=True):
+        if st.button(
+            f"{toggle_icon}  Quick Questions", key="quick_questions_btn", use_container_width=True
+        ):
             st.session_state.quick_questions_open = not st.session_state.quick_questions_open
             st.rerun()
 
@@ -1074,7 +1201,7 @@ with tab_chat:
                 "Search questions",
                 placeholder="Filter questions...",
                 key="question_search",
-                label_visibility="collapsed"
+                label_visibility="collapsed",
             )
 
             # All example questions
@@ -1107,23 +1234,34 @@ with tab_chat:
 
             # Filter and display questions
             for category, questions in all_questions.items():
-                filtered_questions = [q for q in questions if not search_query or search_query.lower() in q.lower()]
+                filtered_questions = [
+                    q for q in questions if not search_query or search_query.lower() in q.lower()
+                ]
 
                 if filtered_questions:
                     st.markdown(f"**{category}**")
                     cols = st.columns(3)
                     for idx, question in enumerate(filtered_questions):
                         with cols[idx % 3]:
-                            if st.button(question, key=f"quick_{category}_{idx}", use_container_width=True):
+                            if st.button(
+                                question, key=f"quick_{category}_{idx}", use_container_width=True
+                            ):
                                 st.session_state.pending_query = question
-                                st.session_state.close_quick_questions = True  # Flag to close on next rerun
+                                st.session_state.close_quick_questions = (
+                                    True  # Flag to close on next rerun
+                                )
                                 st.rerun()
 
             # Add custom question
             st.markdown("---")
             col_add, col_btn = st.columns([4, 1])
             with col_add:
-                new_question = st.text_input("Add custom question", key="new_custom_q", label_visibility="collapsed", placeholder="Add your own question...")
+                new_question = st.text_input(
+                    "Add custom question",
+                    key="new_custom_q",
+                    label_visibility="collapsed",
+                    placeholder="Add your own question...",
+                )
             with col_btn:
                 if st.button("Add", key="add_custom_q"):
                     if new_question and new_question not in st.session_state.custom_questions:
@@ -1190,8 +1328,14 @@ with tab_chat:
             st.markdown('<div class="section-title">Conversation</div>', unsafe_allow_html=True)
 
             # Find the most recent assistant message by timestamp for showing follow-up suggestions
-            assistant_msgs = [m for m in st.session_state.chat_history if m.get("role") == "assistant"]
-            most_recent_assistant_ts = max((m.get("timestamp", "") for m in assistant_msgs), default="") if assistant_msgs else ""
+            assistant_msgs = [
+                m for m in st.session_state.chat_history if m.get("role") == "assistant"
+            ]
+            most_recent_assistant_ts = (
+                max((m.get("timestamp", "") for m in assistant_msgs), default="")
+                if assistant_msgs
+                else ""
+            )
 
             for idx, msg in enumerate(st.session_state.chat_history):
                 original_idx = idx
@@ -1213,7 +1357,11 @@ with tab_chat:
                             sug_cols = st.columns(len(suggestions))
                             for i, sug in enumerate(suggestions):
                                 with sug_cols[i]:
-                                    if st.button(sug, key=f"followup_{original_idx}_{i}", use_container_width=True):
+                                    if st.button(
+                                        sug,
+                                        key=f"followup_{original_idx}_{i}",
+                                        use_container_width=True,
+                                    ):
                                         st.session_state.pending_query = sug
                                         st.session_state.is_followup_query = True
                                         # Store the parent index so we can insert after it
@@ -1248,10 +1396,7 @@ with tab_chat:
                 st.session_state.chat_history.insert(0, user_msg)
 
             # Add to context for memory
-            st.session_state.conversation_context.append({
-                "role": "user",
-                "content": active_query
-            })
+            st.session_state.conversation_context.append({"role": "user", "content": active_query})
 
             try:
                 # Get confidence prediction before making the call
@@ -1282,10 +1427,9 @@ with tab_chat:
                 st.session_state.chat_history.insert(assistant_insert_pos, assistant_msg)
 
                 # Add to context for memory
-                st.session_state.conversation_context.append({
-                    "role": "assistant",
-                    "content": answer
-                })
+                st.session_state.conversation_context.append(
+                    {"role": "assistant", "content": answer}
+                )
 
                 # Clear thinking animation
                 if thinking_placeholder:
@@ -1316,7 +1460,7 @@ with tab_chat:
             st.markdown("---")
             metrics = st.columns(3)
             metrics[0].metric("Response Time", f"{last_response.get('execution_time', 0):.1f}s")
-            cost_val = last_response.get('cost', 0)
+            cost_val = last_response.get("cost", 0)
             metrics[1].metric("Est. Cost", f"${cost_val:.4f}" if cost_val > 0 else "$0.0000")
             agents = ", ".join(last_response.get("agents_used", [])) or "n/a"
             metrics[2].metric("Agents Used", agents)
@@ -1331,7 +1475,10 @@ with tab_chat:
 
 # ============== TAB 2: DATA EXPLORER ==============
 with tab_explorer:
-    st.markdown('<div class="section-title">Dataset Overview <span class="section-badge">Analytics</span></div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="section-title">Dataset Overview <span class="section-badge">Analytics</span></div>',
+        unsafe_allow_html=True,
+    )
 
     stats = get_api_stats()
 
@@ -1340,41 +1487,56 @@ with tab_explorer:
         col1, col2, col3, col4 = st.columns(4)
 
         with col1:
-            st.markdown(f"""
+            st.markdown(
+                f"""
             <div class="stat-card">
                 <div class="stat-label">Total Orders</div>
-                <div class="stat-value">{stats.get('total_orders', 0):,}</div>
+                <div class="stat-value">{stats.get("total_orders", 0):,}</div>
             </div>
-            """, unsafe_allow_html=True)
+            """,
+                unsafe_allow_html=True,
+            )
 
         with col2:
-            st.markdown(f"""
+            st.markdown(
+                f"""
             <div class="stat-card">
                 <div class="stat-label">Total Revenue</div>
-                <div class="stat-value">R$ {stats.get('total_revenue', 0):,.0f}</div>
+                <div class="stat-value">R$ {stats.get("total_revenue", 0):,.0f}</div>
             </div>
-            """, unsafe_allow_html=True)
+            """,
+                unsafe_allow_html=True,
+            )
 
         with col3:
-            st.markdown(f"""
+            st.markdown(
+                f"""
             <div class="stat-card">
                 <div class="stat-label">Total Reviews</div>
-                <div class="stat-value">{stats.get('total_reviews', 0):,}</div>
+                <div class="stat-value">{stats.get("total_reviews", 0):,}</div>
             </div>
-            """, unsafe_allow_html=True)
+            """,
+                unsafe_allow_html=True,
+            )
 
         with col4:
-            st.markdown(f"""
+            st.markdown(
+                f"""
             <div class="stat-card">
                 <div class="stat-label">Avg Rating</div>
-                <div class="stat-value">{stats.get('avg_rating', 0):.1f}/5</div>
+                <div class="stat-value">{stats.get("avg_rating", 0):.1f}/5</div>
             </div>
-            """, unsafe_allow_html=True)
+            """,
+                unsafe_allow_html=True,
+            )
 
         st.markdown("---")
 
         # ============== ROW 1: HERO - Revenue Forecast (Most Impressive First) ==============
-        st.markdown('<div class="section-title">Revenue Forecast <span class="section-badge">AI Prediction</span></div>', unsafe_allow_html=True)
+        st.markdown(
+            '<div class="section-title">Revenue Forecast <span class="section-badge">AI Prediction</span></div>',
+            unsafe_allow_html=True,
+        )
 
         forecast_demo = stats.get("forecast_demo", [])
         if forecast_demo:
@@ -1385,51 +1547,61 @@ with tab_explorer:
 
                 fig = go.Figure()
 
-                fig.add_trace(go.Scatter(
-                    x=df_hist["period"],
-                    y=df_hist["value"],
-                    mode="lines+markers",
-                    name="Historical",
-                    line=dict(color="#6482ff", width=2),
-                    marker=dict(size=6),
-                ))
+                fig.add_trace(
+                    go.Scatter(
+                        x=df_hist["period"],
+                        y=df_hist["value"],
+                        mode="lines+markers",
+                        name="Historical",
+                        line=dict(color="#6482ff", width=2),
+                        marker=dict(size=6),
+                    )
+                )
 
                 if "value_upper" in df_pred.columns and "value_lower" in df_pred.columns:
-                    fig.add_trace(go.Scatter(
-                        x=df_pred["period"],
-                        y=df_pred["value_upper"],
-                        mode="lines",
-                        name="Upper 80%",
-                        line=dict(width=0),
-                        showlegend=False,
-                    ))
-                    fig.add_trace(go.Scatter(
-                        x=df_pred["period"],
-                        y=df_pred["value_lower"],
-                        mode="lines",
-                        name="Confidence (80%)",
-                        line=dict(width=0),
-                        fill="tonexty",
-                        fillcolor="rgba(34, 197, 94, 0.2)",
-                    ))
+                    fig.add_trace(
+                        go.Scatter(
+                            x=df_pred["period"],
+                            y=df_pred["value_upper"],
+                            mode="lines",
+                            name="Upper 80%",
+                            line=dict(width=0),
+                            showlegend=False,
+                        )
+                    )
+                    fig.add_trace(
+                        go.Scatter(
+                            x=df_pred["period"],
+                            y=df_pred["value_lower"],
+                            mode="lines",
+                            name="Confidence (80%)",
+                            line=dict(width=0),
+                            fill="tonexty",
+                            fillcolor="rgba(34, 197, 94, 0.2)",
+                        )
+                    )
 
-                fig.add_trace(go.Scatter(
-                    x=df_pred["period"],
-                    y=df_pred["value"],
-                    mode="lines+markers",
-                    name="Prophet Forecast",
-                    line=dict(color="#22c55e", width=2, dash="dot"),
-                    marker=dict(size=6),
-                ))
+                fig.add_trace(
+                    go.Scatter(
+                        x=df_pred["period"],
+                        y=df_pred["value"],
+                        mode="lines+markers",
+                        name="Prophet Forecast",
+                        line=dict(color="#22c55e", width=2, dash="dot"),
+                        marker=dict(size=6),
+                    )
+                )
 
                 if not df_hist.empty and not df_pred.empty:
-                    fig.add_trace(go.Scatter(
-                        x=[df_hist["period"].iloc[-1], df_pred["period"].iloc[0]],
-                        y=[df_hist["value"].iloc[-1], df_pred["value"].iloc[0]],
-                        mode="lines",
-                        line=dict(color="#22c55e", width=1, dash="dot"),
-                        showlegend=False,
-                    ))
+                    fig.add_trace(
+                        go.Scatter(
+                            x=[df_hist["period"].iloc[-1], df_pred["period"].iloc[0]],
+                            y=[df_hist["value"].iloc[-1], df_pred["value"].iloc[0]],
+                            mode="lines",
+                            line=dict(color="#22c55e", width=1, dash="dot"),
+                            showlegend=False,
+                        )
+                    )
 
                 fig.update_layout(
                     template="plotly_dark",
@@ -1439,13 +1611,7 @@ with tab_explorer:
                     margin=dict(l=10, r=40, t=10, b=10),
                     xaxis_title="Week",
                     yaxis_title="Revenue (R$)",
-                    legend=dict(
-                        orientation="h",
-                        yanchor="bottom",
-                        y=1.02,
-                        xanchor="right",
-                        x=1
-                    ),
+                    legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
                     hovermode="x unified",
                 )
                 st.plotly_chart(fig, use_container_width=True, key="forecast_demo_chart")
@@ -1459,22 +1625,45 @@ with tab_explorer:
                     growth = ((avg_forecast - avg_hist) / avg_hist * 100) if avg_hist > 0 else 0
                     trend = "growth" if growth >= 0 else "decline"
                     card_class = "positive" if growth >= 0 else "warning"
-                    st.markdown(f"""
+                    st.markdown(
+                        f"""
                     <div class="insight-card {card_class}">
                         <div class="insight-title">8-Week Prophet Forecast</div>
-                        <div class="insight-desc">Facebook Prophet prediction: <b>{growth:+.1f}%</b> {trend} expected vs recent average (80% confidence interval shown)</div>
+                        <div class="insight-desc">Facebook Prophet prediction: <b>{abs(growth):.1f}%</b> {trend} expected vs recent average (80% confidence interval shown)</div>
                     </div>
-                    """, unsafe_allow_html=True)
+                    """,
+                        unsafe_allow_html=True,
+                    )
 
                     # Why this prediction
                     st.markdown("#### Why this prediction?")
 
                     hist_values = [h["value"] for h in historical]
 
-                    first_quarter_avg = sum(hist_values[:13]) / 13 if len(hist_values) >= 13 else sum(hist_values[:len(hist_values)//2]) / max(1, len(hist_values)//2)
-                    last_quarter_avg = sum(hist_values[-13:]) / 13 if len(hist_values) >= 13 else sum(hist_values[len(hist_values)//2:]) / max(1, len(hist_values) - len(hist_values)//2)
-                    overall_trend = ((last_quarter_avg - first_quarter_avg) / first_quarter_avg * 100) if first_quarter_avg > 0 else 0
-                    trend_direction = "upward" if overall_trend > 5 else "downward" if overall_trend < -5 else "stable"
+                    first_quarter_avg = (
+                        sum(hist_values[:13]) / 13
+                        if len(hist_values) >= 13
+                        else sum(hist_values[: len(hist_values) // 2])
+                        / max(1, len(hist_values) // 2)
+                    )
+                    last_quarter_avg = (
+                        sum(hist_values[-13:]) / 13
+                        if len(hist_values) >= 13
+                        else sum(hist_values[len(hist_values) // 2 :])
+                        / max(1, len(hist_values) - len(hist_values) // 2)
+                    )
+                    overall_trend = (
+                        ((last_quarter_avg - first_quarter_avg) / first_quarter_avg * 100)
+                        if first_quarter_avg > 0
+                        else 0
+                    )
+                    trend_direction = (
+                        "upward"
+                        if overall_trend > 5
+                        else "downward"
+                        if overall_trend < -5
+                        else "stable"
+                    )
 
                     max_val = max(hist_values)
                     max_idx = hist_values.index(max_val)
@@ -1483,13 +1672,24 @@ with tab_explorer:
                     if len(hist_values) >= 8:
                         recent_first = sum(hist_values[-8:-4]) / 4
                         recent_last = sum(hist_values[-4:]) / 4
-                        recent_momentum = ((recent_last - recent_first) / recent_first * 100) if recent_first > 0 else 0
+                        recent_momentum = (
+                            ((recent_last - recent_first) / recent_first * 100)
+                            if recent_first > 0
+                            else 0
+                        )
                     else:
                         recent_momentum = 0
 
                     import statistics
-                    volatility = statistics.stdev(hist_values) / statistics.mean(hist_values) * 100 if len(hist_values) > 1 else 0
-                    volatility_level = "high" if volatility > 30 else "moderate" if volatility > 15 else "low"
+
+                    volatility = (
+                        statistics.stdev(hist_values) / statistics.mean(hist_values) * 100
+                        if len(hist_values) > 1
+                        else 0
+                    )
+                    volatility_level = (
+                        "high" if volatility > 30 else "moderate" if volatility > 15 else "low"
+                    )
 
                     col_explain1, col_explain2 = st.columns(2)
 
@@ -1503,9 +1703,9 @@ with tab_explorer:
 
                     with col_explain2:
                         st.markdown(f"""
-                        **Patterns:**
-                        4. **Peak:** Week of {peak_period}
-                        5. **Data:** {len(historical)} weeks analyzed
+                        **Data:**
+                        - **Peak:** Week of {peak_period}
+                        - **History:** {len(historical)} weeks analyzed
                         """)
         else:
             st.info("Forecast demo requires historical data.")
@@ -1516,7 +1716,10 @@ with tab_explorer:
         col_geo, col_categories = st.columns(2)
 
         with col_geo:
-            st.markdown('<div class="section-title">Geographic Analysis <span class="section-badge">Where Orders Come From</span></div>', unsafe_allow_html=True)
+            st.markdown(
+                '<div class="section-title">Geographic Analysis <span class="section-badge">Where Orders Come From</span></div>',
+                unsafe_allow_html=True,
+            )
             geo_data = stats.get("geo_map", [])
             if geo_data:
                 df_geo = pd.DataFrame(geo_data)
@@ -1529,7 +1732,13 @@ with tab_explorer:
                         color="revenue",
                         color_continuous_scale="Viridis",
                         hover_name="city",
-                        hover_data={"state": True, "orders": ":,", "revenue": ":,.0f", "lat": False, "lng": False},
+                        hover_data={
+                            "state": True,
+                            "orders": ":,",
+                            "revenue": ":,.0f",
+                            "lat": False,
+                            "lng": False,
+                        },
                         size_max=25,
                         zoom=3,
                         center={"lat": -14.235, "lon": -51.9253},
@@ -1545,17 +1754,27 @@ with tab_explorer:
 
                     total_cities = len(geo_data)
                     top_city = geo_data[0] if geo_data else {}
-                    st.markdown(f"**{total_cities}** cities shown | Top: **{top_city.get('city', 'N/A')}** ({top_city.get('orders', 0):,} orders)")
+                    st.markdown(
+                        f"**{total_cities}** cities shown | Top: **{top_city.get('city', 'N/A')}** ({top_city.get('orders', 0):,} orders)"
+                    )
             else:
                 by_state = stats.get("by_state", [])
                 if by_state:
                     df_state = pd.DataFrame(by_state)
-                    fig = px.bar(df_state.head(10), x="revenue", y="state", orientation="h", template="plotly_dark")
+                    fig = px.bar(
+                        df_state.head(10),
+                        x="revenue",
+                        y="state",
+                        orientation="h",
+                        template="plotly_dark",
+                    )
                     fig.update_layout(margin=dict(l=10, r=10, t=10, b=10), showlegend=False)
                     st.plotly_chart(fig, use_container_width=True, key="state_fallback")
 
         with col_categories:
-            st.markdown('<div class="section-title">Top Product Categories</div>', unsafe_allow_html=True)
+            st.markdown(
+                '<div class="section-title">Top Product Categories</div>', unsafe_allow_html=True
+            )
             top_categories = stats.get("top_categories", [])
             if top_categories:
                 df_categories = pd.DataFrame(top_categories)
@@ -1589,7 +1808,9 @@ with tab_explorer:
         col_monthly, col_ratings = st.columns(2)
 
         with col_monthly:
-            st.markdown('<div class="section-title">Monthly Revenue Trend</div>', unsafe_allow_html=True)
+            st.markdown(
+                '<div class="section-title">Monthly Revenue Trend</div>', unsafe_allow_html=True
+            )
             monthly_revenue = stats.get("monthly_revenue", [])
             if monthly_revenue:
                 df_monthly = pd.DataFrame(monthly_revenue)
@@ -1618,29 +1839,36 @@ with tab_explorer:
                     st.plotly_chart(fig, use_container_width=True, key="monthly_area")
 
         with col_ratings:
-            st.markdown('<div class="section-title">Customer Ratings Distribution</div>', unsafe_allow_html=True)
+            st.markdown(
+                '<div class="section-title">Customer Ratings Distribution</div>',
+                unsafe_allow_html=True,
+            )
             ratings = stats.get("ratings", [])
             if ratings:
                 df_ratings = pd.DataFrame(ratings)
                 if not df_ratings.empty and "rating" in df_ratings.columns:
                     total_ratings = sum(r.get("count", 0) for r in ratings)
                     df_ratings["percentage"] = df_ratings["count"] / total_ratings * 100
-                    df_ratings["label"] = df_ratings["rating"].apply(lambda x: f"{x} Star{'s' if x > 1 else ''}")
+                    df_ratings["label"] = df_ratings["rating"].apply(
+                        lambda x: f"{x} Star{'s' if x > 1 else ''}"
+                    )
 
                     colors = ["#ef4444", "#f97316", "#eab308", "#84cc16", "#22c55e"]
 
                     fig = go.Figure()
                     for i, row in df_ratings.iterrows():
-                        fig.add_trace(go.Bar(
-                            y=[row["label"]],
-                            x=[row["percentage"]],
-                            orientation="h",
-                            marker_color=colors[int(row["rating"]) - 1],
-                            text=f"{row['percentage']:.1f}% ({row['count']:,})",
-                            textposition="auto",
-                            name=row["label"],
-                            showlegend=False,
-                        ))
+                        fig.add_trace(
+                            go.Bar(
+                                y=[row["label"]],
+                                x=[row["percentage"]],
+                                orientation="h",
+                                marker_color=colors[int(row["rating"]) - 1],
+                                text=f"{row['percentage']:.1f}% ({row['count']:,})",
+                                textposition="auto",
+                                name=row["label"],
+                                showlegend=False,
+                            )
+                        )
 
                     fig.update_layout(
                         template="plotly_dark",
@@ -1652,23 +1880,37 @@ with tab_explorer:
                         yaxis_title="",
                         barmode="stack",
                         height=350,
-                        yaxis=dict(categoryorder="array", categoryarray=["1 Star", "2 Stars", "3 Stars", "4 Stars", "5 Stars"]),
+                        yaxis=dict(
+                            categoryorder="array",
+                            categoryarray=["1 Star", "2 Stars", "3 Stars", "4 Stars", "5 Stars"],
+                        ),
                     )
                     st.plotly_chart(fig, use_container_width=True, key="ratings_bars")
 
-                    five_stars = next((r.get("count", 0) for r in ratings if r.get("rating") == 5), 0)
+                    five_stars = next(
+                        (r.get("count", 0) for r in ratings if r.get("rating") == 5), 0
+                    )
                     pct_5star = (five_stars / total_ratings * 100) if total_ratings > 0 else 0
-                    avg_rating = sum(r["rating"] * r["count"] for r in ratings) / total_ratings if total_ratings > 0 else 0
-                    st.markdown(f"**{total_ratings:,}** total | Avg: **{avg_rating:.1f}** | **{pct_5star:.1f}%** 5-star")
+                    avg_rating = (
+                        sum(r["rating"] * r["count"] for r in ratings) / total_ratings
+                        if total_ratings > 0
+                        else 0
+                    )
+                    st.markdown(
+                        f"**{total_ratings:,}** total | Avg: **{avg_rating:.1f}** | **{pct_5star:.1f}%** 5-star"
+                    )
 
         st.markdown("---")
 
         # ============== ML ANALYTICS SECTION ==============
-        st.markdown('<div class="section-title">ML Analytics <span class="section-badge">Machine Learning</span></div>', unsafe_allow_html=True)
+        st.markdown(
+            '<div class="section-title">ML Analytics <span class="section-badge">Machine Learning</span></div>',
+            unsafe_allow_html=True,
+        )
 
-        ml_tab1, ml_tab2, ml_tab3, ml_tab4 = st.tabs([
-            "Anomaly Detection", "Price Elasticity", "Churn Prediction", "Product Associations"
-        ])
+        ml_tab1, ml_tab2, ml_tab3, ml_tab4 = st.tabs(
+            ["Anomaly Detection", "Price Elasticity", "Churn Prediction", "Product Associations"]
+        )
 
         # Tab 1: Anomaly Detection
         with ml_tab1:
@@ -1682,27 +1924,37 @@ with tab_explorer:
                     st.markdown("**Category Performance vs Median (Deviation Analysis)**")
 
                     # Prepare data for diverging bar chart
-                    high_performers = [c for c in category_anomalies if c["type"] == "high_performer"]
-                    underperformers = [c for c in category_anomalies if c["type"] == "underperformer"]
+                    high_performers = [
+                        c for c in category_anomalies if c["type"] == "high_performer"
+                    ]
+                    underperformers = [
+                        c for c in category_anomalies if c["type"] == "underperformer"
+                    ]
 
                     # Combine and sort by deviation
                     all_categories = []
                     for cat in high_performers[:5]:
-                        all_categories.append({
-                            "category": cat["category"][:20],  # Truncate long names
-                            "deviation": cat["deviation"],
-                            "revenue": cat["avg_revenue_per_order"],
-                            "orders": cat["order_count"],
-                            "type": "High Performer"
-                        })
+                        all_categories.append(
+                            {
+                                "category": cat["category"][:20],  # Truncate long names
+                                "deviation": cat["deviation"],
+                                "revenue": cat["avg_revenue_per_order"],
+                                "orders": cat["order_count"],
+                                "type": "High Performer",
+                            }
+                        )
                     for cat in underperformers[:5]:
-                        all_categories.append({
-                            "category": cat["category"][:20],
-                            "deviation": -abs(cat["deviation"]),  # Make negative for underperformers
-                            "revenue": cat["avg_revenue_per_order"],
-                            "orders": cat["order_count"],
-                            "type": "Underperformer"
-                        })
+                        all_categories.append(
+                            {
+                                "category": cat["category"][:20],
+                                "deviation": -abs(
+                                    cat["deviation"]
+                                ),  # Make negative for underperformers
+                                "revenue": cat["avg_revenue_per_order"],
+                                "orders": cat["order_count"],
+                                "type": "Underperformer",
+                            }
+                        )
 
                     if all_categories:
                         df_cat = pd.DataFrame(all_categories)
@@ -1713,15 +1965,20 @@ with tab_explorer:
 
                         colors = ["#22c55e" if d > 0 else "#ef4444" for d in df_cat["deviation"]]
 
-                        fig.add_trace(go.Bar(
-                            y=df_cat["category"],
-                            x=df_cat["deviation"],
-                            orientation="h",
-                            marker_color=colors,
-                            text=[f"{d:+.1f}σ | R${r:,.0f}/order" for d, r in zip(df_cat["deviation"], df_cat["revenue"])],
-                            textposition="auto",
-                            hovertemplate="<b>%{y}</b><br>Deviation: %{x:.1f}σ<br><extra></extra>",
-                        ))
+                        fig.add_trace(
+                            go.Bar(
+                                y=df_cat["category"],
+                                x=df_cat["deviation"],
+                                orientation="h",
+                                marker_color=colors,
+                                text=[
+                                    f"{d:+.1f}σ | R${r:,.0f}/order"
+                                    for d, r in zip(df_cat["deviation"], df_cat["revenue"])
+                                ],
+                                textposition="auto",
+                                hovertemplate="<b>%{y}</b><br>Deviation: %{x:.1f}σ<br><extra></extra>",
+                            )
+                        )
 
                         # Add vertical line at 0
                         fig.add_vline(x=0, line_dash="dash", line_color="rgba(255,255,255,0.3)")
@@ -1739,12 +1996,15 @@ with tab_explorer:
                         st.plotly_chart(fig, use_container_width=True, key="anomaly_chart")
 
                         # Legend explanation
-                        st.markdown("""
+                        st.markdown(
+                            """
                         <div style="display: flex; gap: 20px; font-size: 0.85em; color: rgba(255,255,255,0.7); margin-top: 10px;">
                             <span><span style="color: #22c55e;">■</span> High Performers (above median)</span>
                             <span><span style="color: #ef4444;">■</span> Underperformers (below median)</span>
                         </div>
-                        """, unsafe_allow_html=True)
+                        """,
+                            unsafe_allow_html=True,
+                        )
 
                     # Detail cards for top performers and underperformers
                     st.markdown("---")
@@ -1753,34 +2013,43 @@ with tab_explorer:
                     with col_high:
                         st.markdown("**Top High Performers**")
                         for cat in high_performers[:3]:
-                            st.markdown(f"""
+                            st.markdown(
+                                f"""
                             <div class="ml-insight-card positive">
-                                <div class="ml-insight-title">{cat['category']}</div>
-                                <div class="ml-insight-metric">R$ {cat['avg_revenue_per_order']:.0f}/order</div>
-                                <div class="ml-insight-detail">{cat['order_count']:,} orders | +{cat['deviation']:.1f}σ above median</div>
+                                <div class="ml-insight-title">{cat["category"]}</div>
+                                <div class="ml-insight-metric">R$ {cat["avg_revenue_per_order"]:.0f}/order</div>
+                                <div class="ml-insight-detail">{cat["order_count"]:,} orders | +{cat["deviation"]:.1f}σ above median</div>
                             </div>
-                            """, unsafe_allow_html=True)
+                            """,
+                                unsafe_allow_html=True,
+                            )
 
                     with col_low:
                         st.markdown("**Top Underperformers**")
                         for cat in underperformers[:3]:
-                            st.markdown(f"""
+                            st.markdown(
+                                f"""
                             <div class="ml-insight-card warning">
-                                <div class="ml-insight-title">{cat['category']}</div>
-                                <div class="ml-insight-metric">R$ {cat['avg_revenue_per_order']:.0f}/order</div>
-                                <div class="ml-insight-detail">{cat['order_count']:,} orders | {cat['deviation']:.1f}σ below median</div>
+                                <div class="ml-insight-title">{cat["category"]}</div>
+                                <div class="ml-insight-metric">R$ {cat["avg_revenue_per_order"]:.0f}/order</div>
+                                <div class="ml-insight-detail">{cat["order_count"]:,} orders | {cat["deviation"]:.1f}σ below median</div>
                             </div>
-                            """, unsafe_allow_html=True)
+                            """,
+                                unsafe_allow_html=True,
+                            )
 
                 # Summary
                 summary = anomaly_data.get("summary", {})
                 if summary:
-                    st.markdown(f"""
+                    st.markdown(
+                        f"""
                     <div class="ml-summary">
-                        <span><b>{summary.get('category_anomalies_count', 0)}</b> category outliers detected</span> |
-                        <span>Median Revenue: R$ {summary.get('revenue_mean', 0):,.0f}</span>
+                        <span><b>{summary.get("category_anomalies_count", 0)}</b> category outliers detected</span> |
+                        <span>Median Revenue: R$ {summary.get("revenue_mean", 0):,.0f}</span>
                     </div>
-                    """, unsafe_allow_html=True)
+                    """,
+                        unsafe_allow_html=True,
+                    )
             else:
                 st.info("Loading anomaly detection data...")
 
@@ -1798,16 +2067,21 @@ with tab_explorer:
                     df_elastic = pd.DataFrame(elasticity_list)
 
                     fig = go.Figure()
-                    colors = ["#ef4444" if e < -1 else "#22c55e" if e > -0.5 else "#6482ff" for e in df_elastic["elasticity"]]
+                    colors = [
+                        "#ef4444" if e < -1 else "#22c55e" if e > -0.5 else "#6482ff"
+                        for e in df_elastic["elasticity"]
+                    ]
 
-                    fig.add_trace(go.Bar(
-                        y=df_elastic["category"],
-                        x=df_elastic["elasticity"],
-                        orientation="h",
-                        marker_color=colors,
-                        text=df_elastic["elasticity"].round(2),
-                        textposition="auto",
-                    ))
+                    fig.add_trace(
+                        go.Bar(
+                            y=df_elastic["category"],
+                            x=df_elastic["elasticity"],
+                            orientation="h",
+                            marker_color=colors,
+                            text=df_elastic["elasticity"].round(2),
+                            textposition="auto",
+                        )
+                    )
 
                     fig.update_layout(
                         template="plotly_dark",
@@ -1821,13 +2095,16 @@ with tab_explorer:
                     st.plotly_chart(fig, use_container_width=True, key="elasticity_chart")
 
                     # Legend
-                    st.markdown("""
+                    st.markdown(
+                        """
                     <div class="elasticity-legend">
                         <span class="legend-item"><span class="dot elastic"></span> Elastic (< -1): Price sensitive</span>
                         <span class="legend-item"><span class="dot unit"></span> Unit elastic: Moderate</span>
                         <span class="legend-item"><span class="dot inelastic"></span> Inelastic (> -0.5): Premium potential</span>
                     </div>
-                    """, unsafe_allow_html=True)
+                    """,
+                        unsafe_allow_html=True,
+                    )
 
                 # Pricing recommendations
                 st.markdown("**Pricing Recommendations**")
@@ -1839,30 +2116,41 @@ with tab_explorer:
                 with col_rec1:
                     st.markdown("**Premium Pricing Opportunities**")
                     for cat in inelastic:
-                        st.markdown(f"""
+                        st.markdown(
+                            f"""
                         <div class="ml-insight-card positive">
-                            <div class="ml-insight-title">{cat['category']}</div>
-                            <div class="ml-insight-detail">Avg: R$ {cat['avg_price']:.0f} | {cat['recommendation']}</div>
+                            <div class="ml-insight-title">{cat["category"]}</div>
+                            <div class="ml-insight-detail">Avg: R$ {cat["avg_price"]:.0f} | {cat["recommendation"]}</div>
                         </div>
-                        """, unsafe_allow_html=True)
+                        """,
+                            unsafe_allow_html=True,
+                        )
 
                 with col_rec2:
                     st.markdown("**Competitive Pricing Needed**")
                     for cat in elastic:
-                        st.markdown(f"""
+                        st.markdown(
+                            f"""
                         <div class="ml-insight-card warning">
-                            <div class="ml-insight-title">{cat['category']}</div>
-                            <div class="ml-insight-detail">Avg: R$ {cat['avg_price']:.0f} | {cat['recommendation']}</div>
+                            <div class="ml-insight-title">{cat["category"]}</div>
+                            <div class="ml-insight-detail">Avg: R$ {cat["avg_price"]:.0f} | {cat["recommendation"]}</div>
                         </div>
-                        """, unsafe_allow_html=True)
+                        """,
+                            unsafe_allow_html=True,
+                        )
 
                 # Price segments
                 segments = elasticity_data.get("price_segments", [])
                 if segments:
                     st.markdown("**Revenue by Price Segment**")
                     df_seg = pd.DataFrame(segments)
-                    fig = px.pie(df_seg, names="segment", values="revenue", template="plotly_dark",
-                                 color_discrete_sequence=["#3b82f6", "#6482ff", "#8b5cf6", "#a855f7"])
+                    fig = px.pie(
+                        df_seg,
+                        names="segment",
+                        values="revenue",
+                        template="plotly_dark",
+                        color_discrete_sequence=["#3b82f6", "#6482ff", "#8b5cf6", "#a855f7"],
+                    )
                     fig.update_layout(
                         plot_bgcolor="rgba(10, 10, 15, 0.5)",
                         paper_bgcolor="rgba(10, 10, 15, 0.5)",
@@ -1891,13 +2179,17 @@ with tab_explorer:
 
                     with col_donut:
                         colors = {"high": "#ef4444", "medium": "#f59e0b", "low": "#22c55e"}
-                        fig = go.Figure(go.Pie(
-                            labels=df_risk["risk_level"],
-                            values=df_risk["customer_count"],
-                            hole=0.6,
-                            marker_colors=[colors.get(r, "#6482ff") for r in df_risk["risk_level"]],
-                            textinfo="label+percent",
-                        ))
+                        fig = go.Figure(
+                            go.Pie(
+                                labels=df_risk["risk_level"],
+                                values=df_risk["customer_count"],
+                                hole=0.6,
+                                marker_colors=[
+                                    colors.get(r, "#6482ff") for r in df_risk["risk_level"]
+                                ],
+                                textinfo="label+percent",
+                            )
+                        )
                         fig.update_layout(
                             template="plotly_dark",
                             plot_bgcolor="rgba(10, 10, 15, 0.5)",
@@ -1905,7 +2197,9 @@ with tab_explorer:
                             margin=dict(l=10, r=10, t=10, b=10),
                             height=250,
                             showlegend=False,
-                            annotations=[dict(text="Risk", x=0.5, y=0.5, font_size=16, showarrow=False)]
+                            annotations=[
+                                dict(text="Risk", x=0.5, y=0.5, font_size=16, showarrow=False)
+                            ],
                         )
                         st.plotly_chart(fig, use_container_width=True, key="churn_donut")
 
@@ -1914,27 +2208,36 @@ with tab_explorer:
                         at_risk = summary.get("at_risk_revenue", 0)
                         recovery = summary.get("retention_opportunity", 0)
 
-                        st.markdown(f"""
+                        st.markdown(
+                            f"""
                         <div class="churn-metric-card critical">
                             <div class="churn-metric-label">Revenue at Risk</div>
                             <div class="churn-metric-value">R$ {at_risk:,.0f}</div>
                         </div>
-                        """, unsafe_allow_html=True)
+                        """,
+                            unsafe_allow_html=True,
+                        )
 
-                        st.markdown(f"""
+                        st.markdown(
+                            f"""
                         <div class="churn-metric-card positive">
                             <div class="churn-metric-label">Recovery Opportunity (30%)</div>
                             <div class="churn-metric-value">R$ {recovery:,.0f}</div>
                         </div>
-                        """, unsafe_allow_html=True)
+                        """,
+                            unsafe_allow_html=True,
+                        )
 
                         high_risk_pct = summary.get("high_risk_pct", 0)
-                        st.markdown(f"""
+                        st.markdown(
+                            f"""
                         <div class="churn-metric-card warning">
                             <div class="churn-metric-label">High Risk Customers</div>
                             <div class="churn-metric-value">{high_risk_pct:.1f}%</div>
                         </div>
-                        """, unsafe_allow_html=True)
+                        """,
+                            unsafe_allow_html=True,
+                        )
 
                 # Risk indicators
                 indicators = churn_data.get("indicators", [])
@@ -1942,23 +2245,32 @@ with tab_explorer:
                     st.markdown("**Churn Risk Indicators**")
                     for ind in indicators:
                         risk_class = "critical" if ind.get("risk_factor") == "high" else "warning"
-                        st.markdown(f"""
+                        st.markdown(
+                            f"""
                         <div class="ml-insight-card {risk_class}">
-                            <div class="ml-insight-title">{ind['indicator']}</div>
-                            <div class="ml-insight-detail">{ind['description']}</div>
-                            <div class="ml-insight-metric">{ind.get('count', ind.get('percentage', 'N/A')):,} customers</div>
+                            <div class="ml-insight-title">{ind["indicator"]}</div>
+                            <div class="ml-insight-detail">{ind["description"]}</div>
+                            <div class="ml-insight-metric">{ind.get("count", ind.get("percentage", "N/A")):,} customers</div>
                         </div>
-                        """, unsafe_allow_html=True)
+                        """,
+                            unsafe_allow_html=True,
+                        )
 
                 # Segment details table
                 st.markdown("**Segment Details**")
                 for seg in risk_segments:
-                    icon = "[H]" if seg["risk_level"] == "high" else "[M]" if seg["risk_level"] == "medium" else "[L]"
+                    icon = (
+                        "[H]"
+                        if seg["risk_level"] == "high"
+                        else "[M]"
+                        if seg["risk_level"] == "medium"
+                        else "[L]"
+                    )
                     st.markdown(f"""
-                    {icon} **{seg['risk_level'].title()}**: {seg['customer_count']:,} customers |
-                    Avg LTV: R$ {seg['avg_lifetime_value']:.0f} |
-                    Inactive: {seg['avg_days_inactive']:.0f} days |
-                    Revenue: R$ {seg['total_revenue_at_risk']:,.0f}
+                    {icon} **{seg["risk_level"].title()}**: {seg["customer_count"]:,} customers |
+                    Avg LTV: R$ {seg["avg_lifetime_value"]:.0f} |
+                    Inactive: {seg["avg_days_inactive"]:.0f} days |
+                    Revenue: R$ {seg["total_revenue_at_risk"]:,.0f}
                     """)
             else:
                 st.info("Loading churn prediction data...")
@@ -1974,24 +2286,31 @@ with tab_explorer:
 
                 if associations:
                     # Create clean horizontal bar chart showing lift values
-                    pair_names = [f"{a['category_a'][:15]} + {a['category_b'][:15]}" for a in associations]
+                    pair_names = [
+                        f"{a['category_a'][:15]} + {a['category_b'][:15]}" for a in associations
+                    ]
                     lift_values = [a["lift"] for a in associations]
                     confidence_values = [a.get("confidence_a_to_b", 0) for a in associations]
 
                     # Color based on lift strength
-                    colors = ["#22c55e" if l > 500 else "#6482ff" if l > 100 else "#f59e0b" for l in lift_values]
+                    colors = [
+                        "#22c55e" if lift > 500 else "#6482ff" if lift > 100 else "#f59e0b"
+                        for lift in lift_values
+                    ]
 
                     fig = go.Figure()
 
-                    fig.add_trace(go.Bar(
-                        y=pair_names[::-1],  # Reverse for top-to-bottom display
-                        x=lift_values[::-1],
-                        orientation="h",
-                        marker_color=colors[::-1],
-                        text=[f"{l:,.0f}x more likely" for l in lift_values[::-1]],
-                        textposition="auto",
-                        hovertemplate="<b>%{y}</b><br>Lift: %{x:,.0f}x<br><extra></extra>",
-                    ))
+                    fig.add_trace(
+                        go.Bar(
+                            y=pair_names[::-1],  # Reverse for top-to-bottom display
+                            x=lift_values[::-1],
+                            orientation="h",
+                            marker_color=colors[::-1],
+                            text=[f"{lift:,.0f}x more likely" for lift in lift_values[::-1]],
+                            textposition="auto",
+                            hovertemplate="<b>%{y}</b><br>Lift: %{x:,.0f}x<br><extra></extra>",
+                        )
+                    )
 
                     fig.update_layout(
                         template="plotly_dark",
@@ -2006,13 +2325,16 @@ with tab_explorer:
                     st.plotly_chart(fig, use_container_width=True, key="assoc_bar")
 
                     # Legend explanation
-                    st.markdown("""
+                    st.markdown(
+                        """
                     <div style="display: flex; gap: 20px; font-size: 0.85em; color: rgba(255,255,255,0.7); margin-top: 10px;">
                         <span><span style="color: #22c55e;">■</span> Very Strong (500x+)</span>
                         <span><span style="color: #6482ff;">■</span> Strong (100-500x)</span>
                         <span><span style="color: #f59e0b;">■</span> Moderate (<100x)</span>
                     </div>
-                    """, unsafe_allow_html=True)
+                    """,
+                        unsafe_allow_html=True,
+                    )
 
                 st.markdown("---")
 
@@ -2021,24 +2343,30 @@ with tab_explorer:
                 if bundles:
                     st.markdown("**Bundle Recommendations**")
                     for bundle in bundles[:3]:
-                        st.markdown(f"""
+                        st.markdown(
+                            f"""
                         <div class="bundle-card">
-                            <div class="bundle-title">{bundle['bundle']}</div>
-                            <div class="bundle-rec">{bundle['recommendation']}</div>
-                            <div class="bundle-opp">{bundle['opportunity']}</div>
+                            <div class="bundle-title">{bundle["bundle"]}</div>
+                            <div class="bundle-rec">{bundle["recommendation"]}</div>
+                            <div class="bundle-opp">{bundle["opportunity"]}</div>
                         </div>
-                        """, unsafe_allow_html=True)
+                        """,
+                            unsafe_allow_html=True,
+                        )
 
                 # Summary
                 summary = assoc_data.get("summary", {})
                 if summary:
-                    st.markdown(f"""
+                    st.markdown(
+                        f"""
                     <div class="ml-summary">
-                        <b>{summary.get('multi_category_pct', 0):.1f}%</b> of orders have multiple categories |
-                        <b>{summary.get('strong_associations', 0)}</b> strong associations (lift > 2) |
-                        <b>{summary.get('categories_analyzed', 0)}</b> categories analyzed
+                        <b>{summary.get("multi_category_pct", 0):.1f}%</b> of orders have multiple categories |
+                        <b>{summary.get("strong_associations", 0)}</b> strong associations (lift > 2) |
+                        <b>{summary.get("categories_analyzed", 0)}</b> categories analyzed
                     </div>
-                    """, unsafe_allow_html=True)
+                    """,
+                        unsafe_allow_html=True,
+                    )
             else:
                 st.info("Loading product association data...")
 
@@ -2057,7 +2385,10 @@ with tab_explorer:
 
 # ============== TAB 3: SYSTEM INFO ==============
 with tab_system:
-    st.markdown('<div class="section-title">System Status <span class="section-badge">Health</span></div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="section-title">System Status <span class="section-badge">Health</span></div>',
+        unsafe_allow_html=True,
+    )
 
     health = get_api_health()
     api_status = health.get("status", "unknown")
@@ -2066,57 +2397,75 @@ with tab_system:
 
     with col1:
         status_icon = "[OK]" if api_status in ("ok", "healthy") else "[!]"
-        st.markdown(f"""
+        st.markdown(
+            f"""
         <div class="stat-card">
             <div class="stat-label">API Status</div>
             <div class="stat-value">{status_icon} {api_status.title()}</div>
         </div>
-        """, unsafe_allow_html=True)
+        """,
+            unsafe_allow_html=True,
+        )
 
     with col2:
-        st.markdown(f"""
+        st.markdown(
+            f"""
         <div class="stat-card">
             <div class="stat-label">API Endpoint</div>
             <div class="stat-value" style="font-size: 0.9rem;">{API_BASE}</div>
         </div>
-        """, unsafe_allow_html=True)
+        """,
+            unsafe_allow_html=True,
+        )
 
     st.markdown("---")
 
     # Tech Stack
-    st.markdown('<div class="section-title">Technology Stack <span class="section-badge">What Powers This</span></div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="section-title">Technology Stack <span class="section-badge">What Powers This</span></div>',
+        unsafe_allow_html=True,
+    )
 
     col_llm, col_vector, col_framework = st.columns(3)
 
     with col_llm:
-        st.markdown("""
+        st.markdown(
+            """
         <div class="stat-card">
             <div class="stat-label">LLM Providers</div>
             <div class="stat-value" style="font-size: 1rem;"><a href="https://x.ai/" target="_blank" style="color: #6482ff; text-decoration: none;">xAI Grok</a></div>
             <div style="font-size: 0.8rem; color: rgba(255,255,255,0.6);">Primary: <a href="https://x.ai/api" target="_blank" style="color: rgba(255,255,255,0.8);">Grok 3 Fast</a></div>
-            <div style="font-size: 0.8rem; color: rgba(255,255,255,0.6);">Fallback: <a href="https://groq.com/" target="_blank" style="color: rgba(255,255,255,0.8);">Groq (Llama)</a></div>
+            <div style="font-size: 0.8rem; color: rgba(255,255,255,0.6);">Optional: Claude on AWS Bedrock</div>
         </div>
-        """, unsafe_allow_html=True)
+        """,
+            unsafe_allow_html=True,
+        )
 
     with col_vector:
-        st.markdown("""
+        st.markdown(
+            """
         <div class="stat-card">
             <div class="stat-label">Vector Database</div>
             <div class="stat-value" style="font-size: 1rem;"><a href="https://qdrant.tech/" target="_blank" style="color: #22c55e; text-decoration: none;">Qdrant Cloud</a></div>
             <div style="font-size: 0.8rem; color: rgba(255,255,255,0.6);">Embeddings: <a href="https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2" target="_blank" style="color: rgba(255,255,255,0.8);">MiniLM</a></div>
             <div style="font-size: 0.8rem; color: rgba(255,255,255,0.6);">Hybrid: BM25 + Vector</div>
         </div>
-        """, unsafe_allow_html=True)
+        """,
+            unsafe_allow_html=True,
+        )
 
     with col_framework:
-        st.markdown("""
+        st.markdown(
+            """
         <div class="stat-card">
             <div class="stat-label">Framework</div>
             <div class="stat-value" style="font-size: 1rem;"><a href="https://langchain-ai.github.io/langgraph/" target="_blank" style="color: #f59e0b; text-decoration: none;">LangGraph</a></div>
             <div style="font-size: 0.8rem; color: rgba(255,255,255,0.6);">Orchestration: State Machine</div>
-            <div style="font-size: 0.8rem; color: rgba(255,255,255,0.6);">Observability: <a href="https://langfuse.com/" target="_blank" style="color: rgba(255,255,255,0.8);">Langfuse</a></div>
+            <div style="font-size: 0.8rem; color: rgba(255,255,255,0.6);">API: FastAPI</div>
         </div>
-        """, unsafe_allow_html=True)
+        """,
+            unsafe_allow_html=True,
+        )
 
     st.markdown("---")
 
@@ -2126,46 +2475,61 @@ with tab_system:
     col_agents1, col_agents2 = st.columns(2)
 
     with col_agents1:
-        st.markdown("""
+        st.markdown(
+            """
         <div class="insight-card info">
             <div class="insight-title">Orchestrator</div>
             <div class="insight-desc">Classifies intent and routes queries to specialized agents</div>
         </div>
-        """, unsafe_allow_html=True)
+        """,
+            unsafe_allow_html=True,
+        )
 
-        st.markdown("""
+        st.markdown(
+            """
         <div class="insight-card positive">
             <div class="insight-title">Sales Agent</div>
             <div class="insight-desc">Revenue analytics, order trends, category performance (Pandas)</div>
         </div>
-        """, unsafe_allow_html=True)
+        """,
+            unsafe_allow_html=True,
+        )
 
     with col_agents2:
-        st.markdown("""
+        st.markdown(
+            """
         <div class="insight-card positive">
             <div class="insight-title">Sentiment Agent</div>
             <div class="insight-desc">Customer review analysis using RAG (Qdrant + BM25)</div>
         </div>
-        """, unsafe_allow_html=True)
+        """,
+            unsafe_allow_html=True,
+        )
 
-        st.markdown("""
+        st.markdown(
+            """
         <div class="insight-card positive">
             <div class="insight-title">Forecast Agent</div>
-            <div class="insight-desc">Time-series predictions using Facebook Prophet</div>
+            <div class="insight-desc">Monthly projection from the average of the last three full months</div>
         </div>
-        """, unsafe_allow_html=True)
+        """,
+            unsafe_allow_html=True,
+        )
 
     st.markdown("---")
 
     # Data
     st.markdown('<div class="section-title">Dataset</div>', unsafe_allow_html=True)
 
-    st.markdown("""
+    st.markdown(
+        """
     <div class="insight-card info">
         <div class="insight-title"><a href="https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce" target="_blank" style="color: #6482ff; text-decoration: none;">Olist Brazilian E-commerce</a></div>
-        <div class="insight-desc">100K+ orders | 40K+ reviews | Real marketplace data (2016-2018)</div>
+        <div class="insight-desc">98,666 orders | 40,977 reviews | Real marketplace data (2016-2018)</div>
     </div>
-    """, unsafe_allow_html=True)
+    """,
+        unsafe_allow_html=True,
+    )
 
     st.markdown("---")
 
@@ -2181,19 +2545,24 @@ with tab_system:
     cols_config = st.columns(3)
     for idx, (label, value) in enumerate(config_items):
         with cols_config[idx]:
-            st.markdown(f"""
+            st.markdown(
+                f"""
             <div class="stat-card">
                 <div class="stat-label">{label}</div>
                 <div class="stat-value" style="font-size: 0.9rem;">{value}</div>
             </div>
-            """, unsafe_allow_html=True)
+            """,
+                unsafe_allow_html=True,
+            )
 
     st.markdown("---")
 
     # Settings
     st.markdown('<div class="section-title">Settings</div>', unsafe_allow_html=True)
 
-    st.session_state.show_suggestions = st.checkbox("Show follow-up suggestions", value=st.session_state.show_suggestions)
+    st.session_state.show_suggestions = st.checkbox(
+        "Show follow-up suggestions", value=st.session_state.show_suggestions
+    )
 
     if st.button("Refresh Status", use_container_width=True):
         st.rerun()
@@ -2201,8 +2570,11 @@ with tab_system:
 
 # ============== FOOTER ==============
 st.markdown("---")
-st.markdown("""
+st.markdown(
+    """
 <div style="text-align: center; color: rgba(255,255,255,0.4); font-size: 0.8rem;">
     Powered by xAI Grok, LangGraph, Qdrant, and Facebook Prophet
 </div>
-""", unsafe_allow_html=True)
+""",
+    unsafe_allow_html=True,
+)

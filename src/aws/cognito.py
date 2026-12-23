@@ -18,6 +18,7 @@ from src.config.settings import get_settings
 @dataclass
 class CognitoUser:
     """Represents an authenticated Cognito user."""
+
     username: str
     email: str | None
     groups: list[str]
@@ -47,15 +48,20 @@ class CognitoAuth:
         self.client = boto3.client(
             "cognito-idp",
             region_name=settings.aws_region,
-            aws_access_key_id=settings.aws_access_key_id.get_secret_value() if settings.aws_access_key_id else None,
-            aws_secret_access_key=settings.aws_secret_access_key.get_secret_value() if settings.aws_secret_access_key else None,
+            aws_access_key_id=settings.aws_access_key_id.get_secret_value()
+            if settings.aws_access_key_id
+            else None,
+            aws_secret_access_key=settings.aws_secret_access_key.get_secret_value()
+            if settings.aws_secret_access_key
+            else None,
         )
 
         self.user_pool_id = user_pool_id or settings.cognito_user_pool_id
         self.client_id = client_id or settings.cognito_client_id
         self.client_secret = client_secret or (
             settings.cognito_client_secret.get_secret_value()
-            if settings.cognito_client_secret else None
+            if settings.cognito_client_secret
+            else None
         )
 
         self._enabled = bool(self.user_pool_id and self.client_id)
@@ -195,9 +201,7 @@ class CognitoAuth:
             auth_result = response["AuthenticationResult"]
 
             # Get user info
-            user_info = self.client.get_user(
-                AccessToken=auth_result["AccessToken"]
-            )
+            user_info = self.client.get_user(AccessToken=auth_result["AccessToken"])
 
             email = None
             for attr in user_info.get("UserAttributes", []):

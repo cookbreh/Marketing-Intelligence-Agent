@@ -48,11 +48,11 @@ def run_evaluation(
     output_path: Path | None = None,
 ) -> dict[str, Any]:
     """Run RAGAS evaluation on the RAG pipeline.
-    
+
     Args:
         cases: Test cases to evaluate. Defaults to DEFAULT_CASES.
         output_path: Optional path to save results JSON.
-    
+
     Returns:
         Dictionary with metric scores and per-question breakdown.
     """
@@ -62,12 +62,14 @@ def run_evaluation(
     dataset: list[dict[str, Any]] = []
     for case in cases:
         result = chain.invoke(case.question)
-        dataset.append({
-            "question": case.question,
-            "answer": result["answer"],
-            "contexts": [doc["text"] for doc in result["sources"]],
-            "ground_truth": case.ground_truth,
-        })
+        dataset.append(
+            {
+                "question": case.question,
+                "answer": result["answer"],
+                "contexts": [doc["text"] for doc in result["sources"]],
+                "ground_truth": case.ground_truth,
+            }
+        )
 
     metrics = [faithfulness, answer_relevancy, context_precision]
     scores = evaluate(dataset, metrics=metrics)
@@ -95,25 +97,24 @@ def print_report(results: dict[str, Any]) -> None:
     print("\n" + "=" * 50)
     print("RAGAS Evaluation Report")
     print("=" * 50)
-    
+
     agg = results["aggregate"]
     print(f"\nFaithfulness:      {agg['faithfulness']:.2%}")
     print(f"Answer Relevancy:  {agg['answer_relevancy']:.2%}")
     print(f"Context Precision: {agg['context_precision']:.2%}")
-    
+
     avg = sum(agg.values()) / len(agg)
     print(f"\nOverall Score:     {avg:.2%}")
-    
+
     target = 0.80
     if avg >= target:
         print(f"✅ Meets target ({target:.0%})")
     else:
         print(f"❌ Below target ({target:.0%})")
-    
+
     print("=" * 50)
 
 
 if __name__ == "__main__":
     results = run_evaluation(output_path=Path("scripts/ragas_results.json"))
     print_report(results)
-

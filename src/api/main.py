@@ -7,19 +7,22 @@ import time
 from collections import defaultdict
 from functools import lru_cache
 from pathlib import Path
-from typing import Optional
 
 import pandas as pd
-from fastapi import Depends, FastAPI, HTTPException, Header, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, field_validator
 
 from src.agents.orchestrator import Orchestrator
-
+from src.aws.cache import get_cache
+from src.aws.cloudwatch import get_cloudwatch_metrics
+from src.aws.redis_cache import get_redis_cache
+from src.config.settings import get_settings
 
 # ============================================
 # Rate Limiting
 # ============================================
+
 
 class RateLimiter:
     """Simple in-memory rate limiter per IP address."""
@@ -35,9 +38,7 @@ class RateLimiter:
         window_start = now - 60  # 1 minute window
 
         # Clean old requests outside the window
-        self._requests[client_ip] = [
-            ts for ts in self._requests[client_ip] if ts > window_start
-        ]
+        self._requests[client_ip] = [ts for ts in self._requests[client_ip] if ts > window_start]
 
         # Check rate limit
         if len(self._requests[client_ip]) >= self.requests_per_minute:
@@ -61,10 +62,7 @@ class RateLimiter:
 
 
 rate_limiter = RateLimiter(requests_per_minute=30, burst_limit=5)
-from src.aws.cache import get_cache, InMemoryCache
-from src.aws.cloudwatch import get_cloudwatch_metrics
-from src.aws.redis_cache import get_redis_cache
-from src.config.settings import get_settings
+
 
 DATA_DIR = Path(__file__).parent.parent.parent / "data"
 
@@ -97,7 +95,9 @@ app.add_middleware(
 
 # Initialize services
 settings = get_settings()
-query_cache = get_cache(use_dynamodb=settings.use_dynamodb_cache) if settings.cache_enabled else None
+query_cache = (
+    get_cache(use_dynamodb=settings.use_dynamodb_cache) if settings.cache_enabled else None
+)
 redis_cache = get_redis_cache() if settings.use_redis_cache else None
 metrics = get_cloudwatch_metrics()
 
@@ -105,6 +105,7 @@ metrics = get_cloudwatch_metrics()
 # ============================================
 # Request/Response Models
 # ============================================
+
 
 class QueryRequest(BaseModel):
     query: str = Field(..., min_length=5, max_length=1000)
@@ -193,11 +194,15 @@ class ForecastDataPoint(BaseModel):
     period: str
     value: float
     type: str  # "historical" or "forecast"
+    # 80% interval, only for forecast points
+    value_lower: float | None = None
+    value_upper: float | None = None
 
 
 # ============================================
 # Dependencies
 # ============================================
+
 
 @lru_cache(maxsize=1)
 def get_orchestrator() -> Orchestrator:
@@ -242,11 +247,21 @@ def _compute_dataset_stats() -> dict:
     }
 
     if orders_df is not None:
-        stats["total_orders"] = int(orders_df["order_id"].nunique()) if "order_id" in orders_df else len(orders_df)
-        stats["total_products"] = int(orders_df["product_id"].nunique()) if "product_id" in orders_df else 0
-        stats["total_customers"] = int(orders_df["customer_id"].nunique()) if "customer_id" in orders_df else 0
+        stats["total_orders"] = (
+            int(orders_df["order_id"].nunique()) if "order_id" in orders_df else len(orders_df)
+        )
+        stats["total_products"] = (
+            int(orders_df["product_id"].nunique()) if "product_id" in orders_df else 0
+        )
+        stats["total_customers"] = (
+            int(orders_df["customer_id"].nunique()) if "customer_id" in orders_df else 0
+        )
         stats["total_revenue"] = float(orders_df["price"].sum()) if "price" in orders_df else 0.0
-        stats["total_categories"] = int(orders_df["product_category_name_english"].nunique()) if "product_category_name_english" in orders_df else 0
+        stats["total_categories"] = (
+            int(orders_df["product_category_name_english"].nunique())
+            if "product_category_name_english" in orders_df
+            else 0
+        )
 
         if "order_purchase_timestamp" in orders_df:
             ts = pd.to_datetime(orders_df["order_purchase_timestamp"])
@@ -255,7 +270,9 @@ def _compute_dataset_stats() -> dict:
 
     if reviews_df is not None:
         stats["total_reviews"] = len(reviews_df)
-        stats["avg_rating"] = float(reviews_df["review_score"].mean()) if "review_score" in reviews_df else 0.0
+        stats["avg_rating"] = (
+            float(reviews_df["review_score"].mean()) if "review_score" in reviews_df else 0.0
+        )
 
     return stats
 
@@ -264,7 +281,11 @@ def _compute_dataset_stats() -> dict:
 def _compute_category_revenue() -> list[tuple[str, float]]:
     """Compute and cache category revenue rankings."""
     orders_df = get_orders_df()
-    if orders_df is None or "product_category_name_english" not in orders_df or "price" not in orders_df:
+    if (
+        orders_df is None
+        or "product_category_name_english" not in orders_df
+        or "price" not in orders_df
+    ):
         return []
 
     return list(
@@ -312,15 +333,17 @@ def _compute_state_revenue() -> list[tuple[str, float, int]]:
     if orders_df is None or "customer_state" not in orders_df or "price" not in orders_df:
         return []
 
-    grouped = orders_df.groupby("customer_state").agg(
-        revenue=("price", "sum"),
-        order_count=("order_id", "nunique")
-    ).reset_index()
+    grouped = (
+        orders_df.groupby("customer_state")
+        .agg(revenue=("price", "sum"), order_count=("order_id", "nunique"))
+        .reset_index()
+    )
 
     grouped = grouped.sort_values("revenue", ascending=False)
 
-    return [(row["customer_state"], row["revenue"], row["order_count"])
-            for _, row in grouped.iterrows()]
+    return [
+        (row["customer_state"], row["revenue"], row["order_count"]) for _, row in grouped.iterrows()
+    ]
 
 
 @lru_cache(maxsize=1)
@@ -338,34 +361,47 @@ def _compute_geo_data() -> list[dict]:
     geo_df = pd.read_csv(geo_path)
 
     # Get average lat/lng per zip code prefix (there can be multiple entries)
-    geo_avg = geo_df.groupby("geolocation_zip_code_prefix").agg({
-        "geolocation_lat": "mean",
-        "geolocation_lng": "mean",
-        "geolocation_city": "first",
-        "geolocation_state": "first"
-    }).reset_index()
+    geo_avg = (
+        geo_df.groupby("geolocation_zip_code_prefix")
+        .agg(
+            {
+                "geolocation_lat": "mean",
+                "geolocation_lng": "mean",
+                "geolocation_city": "first",
+                "geolocation_state": "first",
+            }
+        )
+        .reset_index()
+    )
 
     # Aggregate orders by zip code prefix
-    orders_by_zip = orders_df.groupby("customer_zip_code_prefix").agg(
-        revenue=("price", "sum"),
-        order_count=("order_id", "nunique")
-    ).reset_index()
+    orders_by_zip = (
+        orders_df.groupby("customer_zip_code_prefix")
+        .agg(revenue=("price", "sum"), order_count=("order_id", "nunique"))
+        .reset_index()
+    )
 
     # Merge with geolocation
     merged = orders_by_zip.merge(
         geo_avg,
         left_on="customer_zip_code_prefix",
         right_on="geolocation_zip_code_prefix",
-        how="inner"
+        how="inner",
     )
 
     # Aggregate by city to reduce data points
-    city_data = merged.groupby(["geolocation_city", "geolocation_state"]).agg({
-        "revenue": "sum",
-        "order_count": "sum",
-        "geolocation_lat": "mean",
-        "geolocation_lng": "mean"
-    }).reset_index()
+    city_data = (
+        merged.groupby(["geolocation_city", "geolocation_state"])
+        .agg(
+            {
+                "revenue": "sum",
+                "order_count": "sum",
+                "geolocation_lat": "mean",
+                "geolocation_lng": "mean",
+            }
+        )
+        .reset_index()
+    )
 
     # Sort by revenue and take top 100 cities
     city_data = city_data.sort_values("revenue", ascending=False).head(100)
@@ -377,7 +413,7 @@ def _compute_geo_data() -> list[dict]:
             "lat": float(row["geolocation_lat"]),
             "lng": float(row["geolocation_lng"]),
             "revenue": float(row["revenue"]),
-            "orders": int(row["order_count"])
+            "orders": int(row["order_count"]),
         }
         for _, row in city_data.iterrows()
     ]
@@ -387,6 +423,7 @@ def _compute_geo_data() -> list[dict]:
 def _compute_forecast_demo() -> list[dict]:
     """Compute demo forecast based on historical weekly revenue using Facebook Prophet."""
     import warnings
+
     warnings.filterwarnings("ignore")
 
     orders_df = get_orders_df()
@@ -425,23 +462,24 @@ def _compute_forecast_demo() -> list[dict]:
         return []
 
     # Prepare data for Prophet (requires 'ds' and 'y' columns)
-    prophet_df = pd.DataFrame({
-        "ds": weekly["week"].apply(lambda x: x.start_time),
-        "y": weekly["revenue"].values
-    })
+    prophet_df = pd.DataFrame(
+        {"ds": weekly["week"].apply(lambda x: x.start_time), "y": weekly["revenue"].values}
+    )
 
     result = []
     for _, row in prophet_df.iterrows():
-        result.append({
-            "period": row["ds"].strftime("%Y-%m-%d"),
-            "value": float(row["y"]),
-            "type": "historical"
-        })
+        result.append(
+            {
+                "period": row["ds"].strftime("%Y-%m-%d"),
+                "value": float(row["y"]),
+                "type": "historical",
+            }
+        )
 
     # Use Prophet for forecasting with log transform for positivity
     try:
-        from prophet import Prophet
         import numpy as np
+        from prophet import Prophet
 
         # Log transform to ensure positive forecasts
         prophet_df_log = prophet_df.copy()
@@ -465,7 +503,8 @@ def _compute_forecast_demo() -> list[dict]:
         model.fit(prophet_df_log)
 
         # Generate 8-week forecast
-        future = model.make_future_dataframe(periods=8, freq="W")
+        # History uses the Monday of each week, so the forecast has to do the same
+        future = model.make_future_dataframe(periods=8, freq="W-MON")
         forecast = model.predict(future)
 
         # Extract forecast values (only future dates)
@@ -483,17 +522,20 @@ def _compute_forecast_demo() -> list[dict]:
             yhat_lower = max(yhat_lower, min_val * 0.3)
             yhat_upper = max(yhat_upper, yhat)
 
-            result.append({
-                "period": row["ds"].strftime("%Y-%m-%d"),
-                "value": round(yhat, 2),
-                "value_lower": round(yhat_lower, 2),
-                "value_upper": round(yhat_upper, 2),
-                "type": "forecast"
-            })
+            result.append(
+                {
+                    "period": row["ds"].strftime("%Y-%m-%d"),
+                    "value": round(yhat, 2),
+                    "value_lower": round(yhat_lower, 2),
+                    "value_upper": round(yhat_upper, 2),
+                    "type": "forecast",
+                }
+            )
 
-    except Exception as e:
+    except Exception:
         # Fallback to simple Holt-Winters if Prophet fails
         import numpy as np
+
         revenues = prophet_df["y"].values
 
         alpha, beta = 0.3, 0.2
@@ -509,11 +551,13 @@ def _compute_forecast_demo() -> list[dict]:
         for i in range(1, 9):
             forecast_value = level + trend * i
             forecast_week = last_week + i
-            result.append({
-                "period": forecast_week.start_time.strftime("%Y-%m-%d"),
-                "value": round(float(forecast_value), 2),
-                "type": "forecast"
-            })
+            result.append(
+                {
+                    "period": forecast_week.start_time.strftime("%Y-%m-%d"),
+                    "value": round(float(forecast_value), 2),
+                    "type": "forecast",
+                }
+            )
 
     return result
 
@@ -521,6 +565,7 @@ def _compute_forecast_demo() -> list[dict]:
 # ============================================
 # Health & Info Endpoints
 # ============================================
+
 
 @app.get("/health")
 def health() -> dict:
@@ -534,7 +579,7 @@ def info() -> dict:
     return {
         "name": "Marketing Intelligence Agent",
         "version": "0.1.0",
-        "description": "AI-powered marketing insights from 100K+ orders and reviews",
+        "description": "AI-powered marketing insights from almost 100,000 orders and their reviews",
         "agents": ["sales", "sentiment", "forecast"],
         "llm": "Grok 4.1 Fast",
         "vector_db": "Qdrant",
@@ -545,11 +590,10 @@ def info() -> dict:
 # Query Endpoint
 # ============================================
 
+
 @app.post("/query", response_model=QueryResponse)
 def run_query(
-    request: Request,
-    payload: QueryRequest,
-    orchestrator: Orchestrator = Depends(get_orchestrator)
+    request: Request, payload: QueryRequest, orchestrator: Orchestrator = Depends(get_orchestrator)
 ) -> QueryResponse:
     """Run a natural language query through the agent system."""
     # Rate limit check
@@ -721,6 +765,7 @@ def run_query(
 # Dashboard Stats Endpoints
 # ============================================
 
+
 @app.get("/stats", response_model=DatasetStats)
 def get_stats() -> DatasetStats:
     """Get overall dataset statistics (cached)."""
@@ -732,30 +777,21 @@ def get_stats() -> DatasetStats:
 def get_category_revenue(limit: int = 10) -> list[CategoryRevenue]:
     """Get top categories by revenue (cached)."""
     cached = _compute_category_revenue()
-    return [
-        CategoryRevenue(category=cat, revenue=float(rev))
-        for cat, rev in cached[:limit]
-    ]
+    return [CategoryRevenue(category=cat, revenue=float(rev)) for cat, rev in cached[:limit]]
 
 
 @app.get("/stats/ratings", response_model=list[RatingDistribution])
 def get_rating_distribution() -> list[RatingDistribution]:
     """Get rating distribution (cached)."""
     cached = _compute_rating_distribution()
-    return [
-        RatingDistribution(rating=int(rating), count=int(count))
-        for rating, count in cached
-    ]
+    return [RatingDistribution(rating=int(rating), count=int(count)) for rating, count in cached]
 
 
 @app.get("/stats/monthly-revenue", response_model=list[MonthlyRevenue])
 def get_monthly_revenue() -> list[MonthlyRevenue]:
     """Get monthly revenue trend (cached)."""
     cached = _compute_monthly_revenue()
-    return [
-        MonthlyRevenue(month=month, revenue=float(rev))
-        for month, rev in cached
-    ]
+    return [MonthlyRevenue(month=month, revenue=float(rev)) for month, rev in cached]
 
 
 @app.get("/stats/by-state", response_model=list[StateRevenue])
@@ -778,11 +814,7 @@ def get_geo_map_data(limit: int = 100) -> list[dict]:
 @app.get("/stats/forecast-demo", response_model=list[ForecastDataPoint])
 def get_forecast_demo() -> list[ForecastDataPoint]:
     """Get demo revenue forecast (historical + projected)."""
-    cached = _compute_forecast_demo()
-    return [
-        ForecastDataPoint(period=item["period"], value=item["value"], type=item["type"])
-        for item in cached
-    ]
+    return [ForecastDataPoint(**item) for item in _compute_forecast_demo()]
 
 
 @lru_cache(maxsize=1)
@@ -812,29 +844,37 @@ def _compute_anomalies() -> list[dict]:
                     z_score = (last_revenue - avg_revenue) / std_revenue
 
                     if z_score > 2:
-                        anomalies.append({
-                            "type": "positive",
-                            "message": f"Revenue spike detected: {((last_revenue - avg_revenue) / avg_revenue * 100):+.1f}% above average",
-                            "time": str(monthly["month"].iloc[-1]),
-                        })
+                        anomalies.append(
+                            {
+                                "type": "positive",
+                                "message": f"Revenue spike detected: {((last_revenue - avg_revenue) / avg_revenue * 100):+.1f}% above average",
+                                "time": str(monthly["month"].iloc[-1]),
+                            }
+                        )
                     elif z_score < -2:
-                        anomalies.append({
-                            "type": "critical",
-                            "message": f"Revenue drop detected: {((last_revenue - avg_revenue) / avg_revenue * 100):+.1f}% below average",
-                            "time": str(monthly["month"].iloc[-1]),
-                        })
+                        anomalies.append(
+                            {
+                                "type": "critical",
+                                "message": f"Revenue drop detected: {((last_revenue - avg_revenue) / avg_revenue * 100):+.1f}% below average",
+                                "time": str(monthly["month"].iloc[-1]),
+                            }
+                        )
 
     if reviews_df is not None and "review_score" in reviews_df.columns:
         # Check for rating anomalies
         avg_rating = reviews_df["review_score"].mean()
-        recent_rating = reviews_df.tail(1000)["review_score"].mean() if len(reviews_df) > 1000 else avg_rating
+        recent_rating = (
+            reviews_df.tail(1000)["review_score"].mean() if len(reviews_df) > 1000 else avg_rating
+        )
 
         if recent_rating < avg_rating - 0.3:
-            anomalies.append({
-                "type": "warning",
-                "message": f"Recent ratings trending down: {recent_rating:.2f} vs {avg_rating:.2f} average",
-                "time": "Recent",
-            })
+            anomalies.append(
+                {
+                    "type": "warning",
+                    "message": f"Recent ratings trending down: {recent_rating:.2f} vs {avg_rating:.2f} average",
+                    "time": "Recent",
+                }
+            )
 
         # Check for increase in 1-star reviews
         total_reviews = len(reviews_df)
@@ -842,11 +882,13 @@ def _compute_anomalies() -> list[dict]:
         one_star_pct = (one_star / total_reviews * 100) if total_reviews > 0 else 0
 
         if one_star_pct > 15:
-            anomalies.append({
-                "type": "warning",
-                "message": f"High 1-star review rate: {one_star_pct:.1f}% of total reviews",
-                "time": "Overall",
-            })
+            anomalies.append(
+                {
+                    "type": "warning",
+                    "message": f"High 1-star review rate: {one_star_pct:.1f}% of total reviews",
+                    "time": "Overall",
+                }
+            )
 
     return anomalies
 
@@ -868,7 +910,7 @@ def _compute_anomaly_detection() -> dict:
         "revenue_anomalies": [],
         "category_anomalies": [],
         "rating_anomalies": [],
-        "summary": {}
+        "summary": {},
     }
 
     if orders_df is None:
@@ -893,13 +935,15 @@ def _compute_anomaly_detection() -> dict:
                 z_score = (row["revenue"] - mean_rev) / std_rev if std_rev > 0 else 0
                 is_anomaly = bool(abs(z_score) > 2)
 
-                result["revenue_anomalies"].append({
-                    "month": row["month"],
-                    "revenue": float(row["revenue"]),
-                    "z_score": round(float(z_score), 2),
-                    "is_anomaly": is_anomaly,
-                    "type": "spike" if z_score > 2 else "drop" if z_score < -2 else "normal"
-                })
+                result["revenue_anomalies"].append(
+                    {
+                        "month": row["month"],
+                        "revenue": float(row["revenue"]),
+                        "z_score": round(float(z_score), 2),
+                        "is_anomaly": is_anomaly,
+                        "type": "spike" if z_score > 2 else "drop" if z_score < -2 else "normal",
+                    }
+                )
 
             # Summary stats
             anomaly_count = sum(1 for a in result["revenue_anomalies"] if a["is_anomaly"])
@@ -927,14 +971,20 @@ def _compute_anomaly_detection() -> dict:
             is_low = bool(avg_rev < lower_bound)
 
             if is_high or is_low:
-                result["category_anomalies"].append({
-                    "category": category,
-                    "avg_revenue_per_order": round(float(avg_rev), 2),
-                    "total_revenue": round(float(cat_revenue[category]), 2),
-                    "order_count": int(cat_count[category]),
-                    "type": "high_performer" if is_high else "underperformer",
-                    "deviation": round(float((avg_rev - avg_per_order.median()) / avg_per_order.std()), 2) if avg_per_order.std() > 0 else 0
-                })
+                result["category_anomalies"].append(
+                    {
+                        "category": category,
+                        "avg_revenue_per_order": round(float(avg_rev), 2),
+                        "total_revenue": round(float(cat_revenue[category]), 2),
+                        "order_count": int(cat_count[category]),
+                        "type": "high_performer" if is_high else "underperformer",
+                        "deviation": round(
+                            float((avg_rev - avg_per_order.median()) / avg_per_order.std()), 2
+                        )
+                        if avg_per_order.std() > 0
+                        else 0,
+                    }
+                )
 
         result["category_anomalies"].sort(key=lambda x: abs(x["deviation"]), reverse=True)
         result["summary"]["category_anomalies_count"] = len(result["category_anomalies"])
@@ -946,11 +996,13 @@ def _compute_anomaly_detection() -> dict:
             merged = reviews_df.merge(
                 orders_df[["order_id", "product_category_name_english"]].drop_duplicates(),
                 on="order_id",
-                how="inner"
+                how="inner",
             )
 
             if "product_category_name_english" in merged.columns:
-                cat_ratings = merged.groupby("product_category_name_english")["review_score"].agg(["mean", "count"])
+                cat_ratings = merged.groupby("product_category_name_english")["review_score"].agg(
+                    ["mean", "count"]
+                )
                 cat_ratings = cat_ratings[cat_ratings["count"] >= 50]  # Min 50 reviews
 
                 overall_mean = merged["review_score"].mean()
@@ -960,13 +1012,15 @@ def _compute_anomaly_detection() -> dict:
                     z_score = (row["mean"] - overall_mean) / overall_std if overall_std > 0 else 0
 
                     if abs(z_score) > 1.5:  # Significant deviation
-                        result["rating_anomalies"].append({
-                            "category": category,
-                            "avg_rating": round(float(row["mean"]), 2),
-                            "review_count": int(row["count"]),
-                            "z_score": round(float(z_score), 2),
-                            "type": "high_rated" if z_score > 0 else "low_rated"
-                        })
+                        result["rating_anomalies"].append(
+                            {
+                                "category": category,
+                                "avg_rating": round(float(row["mean"]), 2),
+                                "review_count": int(row["count"]),
+                                "z_score": round(float(z_score), 2),
+                                "type": "high_rated" if z_score > 0 else "low_rated",
+                            }
+                        )
 
                 result["rating_anomalies"].sort(key=lambda x: x["z_score"])
                 result["summary"]["rating_anomalies_count"] = len(result["rating_anomalies"])
@@ -987,7 +1041,7 @@ def _compute_price_elasticity() -> dict:
         "elasticity_by_category": [],
         "price_segments": [],
         "recommendations": [],
-        "summary": {}
+        "summary": {},
     }
 
     if "product_category_name_english" not in orders_df.columns or "price" not in orders_df.columns:
@@ -1038,19 +1092,21 @@ def _compute_price_elasticity() -> dict:
                 total_revenue = float(cat_df["price"].sum())
                 order_count = len(cat_df)
 
-                result["elasticity_by_category"].append({
-                    "category": category,
-                    "elasticity": elasticity,
-                    "interpretation": interpretation,
-                    "recommendation": recommendation,
-                    "avg_price": round(avg_price, 2),
-                    "total_revenue": round(total_revenue, 2),
-                    "order_count": order_count,
-                    "price_range": {
-                        "min": round(float(cat_df["price"].min()), 2),
-                        "max": round(float(cat_df["price"].max()), 2)
+                result["elasticity_by_category"].append(
+                    {
+                        "category": category,
+                        "elasticity": elasticity,
+                        "interpretation": interpretation,
+                        "recommendation": recommendation,
+                        "avg_price": round(avg_price, 2),
+                        "total_revenue": round(total_revenue, 2),
+                        "order_count": order_count,
+                        "price_range": {
+                            "min": round(float(cat_df["price"].min()), 2),
+                            "max": round(float(cat_df["price"].max()), 2),
+                        },
                     }
-                })
+                )
         except Exception:
             continue
 
@@ -1061,17 +1117,19 @@ def _compute_price_elasticity() -> dict:
     all_prices = orders_df["price"].values
     try:
         segments = pd.qcut(all_prices, q=4, labels=["Budget", "Mid-Range", "Premium", "Luxury"])
-        segment_stats = orders_df.groupby(segments).agg({
-            "price": ["mean", "count", "sum"]
-        }).reset_index()
+        segment_stats = (
+            orders_df.groupby(segments).agg({"price": ["mean", "count", "sum"]}).reset_index()
+        )
 
         for idx, row in segment_stats.iterrows():
-            result["price_segments"].append({
-                "segment": str(row.iloc[0]),
-                "avg_price": round(float(row[("price", "mean")]), 2),
-                "order_count": int(row[("price", "count")]),
-                "revenue": round(float(row[("price", "sum")]), 2)
-            })
+            result["price_segments"].append(
+                {
+                    "segment": str(row.iloc[0]),
+                    "avg_price": round(float(row[("price", "mean")]), 2),
+                    "order_count": int(row[("price", "count")]),
+                    "revenue": round(float(row[("price", "sum")]), 2),
+                }
+            )
     except Exception:
         pass
 
@@ -1083,7 +1141,11 @@ def _compute_price_elasticity() -> dict:
         "categories_analyzed": len(result["elasticity_by_category"]),
         "elastic_categories": elastic_count,
         "inelastic_categories": inelastic_count,
-        "avg_elasticity": round(np.mean([e["elasticity"] for e in result["elasticity_by_category"]]), 2) if result["elasticity_by_category"] else 0
+        "avg_elasticity": round(
+            np.mean([e["elasticity"] for e in result["elasticity_by_category"]]), 2
+        )
+        if result["elasticity_by_category"]
+        else 0,
     }
 
     return result
@@ -1092,7 +1154,6 @@ def _compute_price_elasticity() -> dict:
 @lru_cache(maxsize=1)
 def _compute_churn_indicators() -> dict:
     """Compute churn risk indicators based on customer behavior patterns."""
-    import numpy as np
 
     orders_df = get_orders_df()
     reviews_df = get_reviews_df()
@@ -1100,14 +1161,12 @@ def _compute_churn_indicators() -> dict:
     if orders_df is None:
         return {"risk_segments": [], "indicators": [], "summary": {}}
 
-    result = {
-        "risk_segments": [],
-        "indicators": [],
-        "at_risk_revenue": 0,
-        "summary": {}
-    }
+    result = {"risk_segments": [], "indicators": [], "at_risk_revenue": 0, "summary": {}}
 
-    if "customer_id" not in orders_df.columns or "order_purchase_timestamp" not in orders_df.columns:
+    if (
+        "customer_id" not in orders_df.columns
+        or "order_purchase_timestamp" not in orders_df.columns
+    ):
         return result
 
     df = orders_df.copy()
@@ -1116,12 +1175,19 @@ def _compute_churn_indicators() -> dict:
     # Calculate customer-level metrics (RFM-style)
     max_date = df["order_purchase_timestamp"].max()
 
-    customer_metrics = df.groupby("customer_id").agg({
-        "order_purchase_timestamp": ["max", "count"],
-        "price": ["sum", "mean"]
-    }).reset_index()
+    customer_metrics = (
+        df.groupby("customer_id")
+        .agg({"order_purchase_timestamp": ["max", "count"], "price": ["sum", "mean"]})
+        .reset_index()
+    )
 
-    customer_metrics.columns = ["customer_id", "last_order", "order_count", "total_spent", "avg_order"]
+    customer_metrics.columns = [
+        "customer_id",
+        "last_order",
+        "order_count",
+        "total_spent",
+        "avg_order",
+    ]
     customer_metrics["days_since_last"] = (max_date - customer_metrics["last_order"]).dt.days
 
     # Define churn risk based on recency and frequency
@@ -1146,14 +1212,16 @@ def _compute_churn_indicators() -> dict:
     for risk in ["high", "medium", "low"]:
         segment = customer_metrics[customer_metrics["risk_level"] == risk]
         if len(segment) > 0:
-            result["risk_segments"].append({
-                "risk_level": risk,
-                "customer_count": len(segment),
-                "avg_lifetime_value": round(float(segment["total_spent"].mean()), 2),
-                "total_revenue_at_risk": round(float(segment["total_spent"].sum()), 2),
-                "avg_days_inactive": round(float(segment["days_since_last"].mean()), 0),
-                "avg_orders": round(float(segment["order_count"].mean()), 1)
-            })
+            result["risk_segments"].append(
+                {
+                    "risk_level": risk,
+                    "customer_count": len(segment),
+                    "avg_lifetime_value": round(float(segment["total_spent"].mean()), 2),
+                    "total_revenue_at_risk": round(float(segment["total_spent"].sum()), 2),
+                    "avg_days_inactive": round(float(segment["days_since_last"].mean()), 0),
+                    "avg_orders": round(float(segment["order_count"].mean()), 1),
+                }
+            )
 
     # Calculate at-risk revenue
     high_risk = customer_metrics[customer_metrics["risk_level"] == "high"]
@@ -1169,34 +1237,47 @@ def _compute_churn_indicators() -> dict:
 
         if "order_id" in orders_df.columns:
             low_rating_orders = orders_df[orders_df["order_id"].isin(low_rating_customers)]
-            low_rating_revenue = low_rating_orders["price"].sum() if len(low_rating_orders) > 0 else 0
+            low_rating_revenue = (
+                low_rating_orders["price"].sum() if len(low_rating_orders) > 0 else 0
+            )
 
-            result["indicators"].append({
-                "indicator": "Low Rating Customers",
-                "description": "Customers who gave 1-2 star ratings",
-                "count": int(len(low_rating_customers)),
-                "revenue_impact": round(float(low_rating_revenue), 2),
-                "risk_factor": "high"
-            })
+            result["indicators"].append(
+                {
+                    "indicator": "Low Rating Customers",
+                    "description": "Customers who gave 1-2 star ratings",
+                    "count": int(len(low_rating_customers)),
+                    "revenue_impact": round(float(low_rating_revenue), 2),
+                    "risk_factor": "high",
+                }
+            )
 
     # One-time buyer indicator
     one_time_buyers = customer_metrics[customer_metrics["order_count"] == 1]
-    result["indicators"].append({
-        "indicator": "One-Time Buyers",
-        "description": "Customers with only 1 order",
-        "count": len(one_time_buyers),
-        "percentage": round(len(one_time_buyers) / len(customer_metrics) * 100, 1),
-        "avg_order_value": round(float(one_time_buyers["total_spent"].mean()), 2),
-        "risk_factor": "medium"
-    })
+    result["indicators"].append(
+        {
+            "indicator": "One-Time Buyers",
+            "description": "Customers with only 1 order",
+            "count": len(one_time_buyers),
+            "percentage": round(len(one_time_buyers) / len(customer_metrics) * 100, 1),
+            "avg_order_value": round(float(one_time_buyers["total_spent"].mean()), 2),
+            "risk_factor": "medium",
+        }
+    )
 
     # Summary
     result["summary"] = {
         "total_customers": len(customer_metrics),
         "high_risk_count": len(customer_metrics[customer_metrics["risk_level"] == "high"]),
-        "high_risk_pct": round(len(customer_metrics[customer_metrics["risk_level"] == "high"]) / len(customer_metrics) * 100, 1),
+        "high_risk_pct": round(
+            len(customer_metrics[customer_metrics["risk_level"] == "high"])
+            / len(customer_metrics)
+            * 100,
+            1,
+        ),
         "at_risk_revenue": result["at_risk_revenue"],
-        "retention_opportunity": round(result["at_risk_revenue"] * 0.3, 2)  # Estimate 30% recoverable
+        "retention_opportunity": round(
+            result["at_risk_revenue"] * 0.3, 2
+        ),  # Estimate 30% recoverable
     }
 
     return result
@@ -1205,7 +1286,6 @@ def _compute_churn_indicators() -> dict:
 @lru_cache(maxsize=1)
 def _compute_product_associations() -> dict:
     """Compute product recommendation patterns using association analysis."""
-    import numpy as np
     from collections import defaultdict
 
     orders_df = get_orders_df()
@@ -1213,18 +1293,18 @@ def _compute_product_associations() -> dict:
     if orders_df is None:
         return {"associations": [], "category_affinity": [], "summary": {}}
 
-    result = {
-        "associations": [],
-        "category_affinity": [],
-        "top_bundles": [],
-        "summary": {}
-    }
+    result = {"associations": [], "category_affinity": [], "top_bundles": [], "summary": {}}
 
-    if "order_id" not in orders_df.columns or "product_category_name_english" not in orders_df.columns:
+    if (
+        "order_id" not in orders_df.columns
+        or "product_category_name_english" not in orders_df.columns
+    ):
         return result
 
     # Build basket analysis at category level
-    baskets = orders_df.groupby("order_id")["product_category_name_english"].apply(set).reset_index()
+    baskets = (
+        orders_df.groupby("order_id")["product_category_name_english"].apply(set).reset_index()
+    )
     baskets.columns = ["order_id", "categories"]
 
     # Only consider baskets with multiple categories
@@ -1260,18 +1340,22 @@ def _compute_product_associations() -> dict:
         confidence_a_to_b = count / category_counts[cat_a] if category_counts[cat_a] > 0 else 0
         confidence_b_to_a = count / category_counts[cat_b] if category_counts[cat_b] > 0 else 0
 
-        expected = (category_counts[cat_a] / total_baskets) * (category_counts[cat_b] / total_baskets)
+        expected = (category_counts[cat_a] / total_baskets) * (
+            category_counts[cat_b] / total_baskets
+        )
         lift = support / expected if expected > 0 else 0
 
-        associations.append({
-            "category_a": cat_a,
-            "category_b": cat_b,
-            "co_occurrence": count,
-            "support": round(support * 100, 2),  # As percentage
-            "confidence_a_to_b": round(confidence_a_to_b * 100, 1),
-            "confidence_b_to_a": round(confidence_b_to_a * 100, 1),
-            "lift": round(lift, 2)
-        })
+        associations.append(
+            {
+                "category_a": cat_a,
+                "category_b": cat_b,
+                "co_occurrence": count,
+                "support": round(support * 100, 2),  # As percentage
+                "confidence_a_to_b": round(confidence_a_to_b * 100, 1),
+                "confidence_b_to_a": round(confidence_b_to_a * 100, 1),
+                "lift": round(lift, 2),
+            }
+        )
 
     # Sort by lift (strongest associations)
     associations.sort(key=lambda x: x["lift"], reverse=True)
@@ -1301,11 +1385,15 @@ def _compute_product_associations() -> dict:
     # Top bundle recommendations
     for assoc in result["associations"][:5]:
         if assoc["lift"] > 1.5:  # Only strong associations
-            result["top_bundles"].append({
-                "bundle": f"{assoc['category_a']} + {assoc['category_b']}",
-                "recommendation": f"Customers who buy {assoc['category_a']} are {assoc['lift']:.1f}x more likely to also buy {assoc['category_b']}",
-                "opportunity": "Create bundle deal" if assoc["lift"] > 2 else "Cross-sell opportunity"
-            })
+            result["top_bundles"].append(
+                {
+                    "bundle": f"{assoc['category_a']} + {assoc['category_b']}",
+                    "recommendation": f"Customers who buy {assoc['category_a']} are {assoc['lift']:.1f}x more likely to also buy {assoc['category_b']}",
+                    "opportunity": "Create bundle deal"
+                    if assoc["lift"] > 2
+                    else "Cross-sell opportunity",
+                }
+            )
 
     # Summary
     result["summary"] = {
@@ -1313,7 +1401,7 @@ def _compute_product_associations() -> dict:
         "multi_category_orders": len(multi_category_baskets),
         "multi_category_pct": round(len(multi_category_baskets) / total_baskets * 100, 1),
         "strong_associations": sum(1 for a in associations if a["lift"] > 2),
-        "categories_analyzed": len(category_counts)
+        "categories_analyzed": len(category_counts),
     }
 
     return result
@@ -1353,45 +1441,54 @@ def get_proactive_insights() -> list[dict]:
     if orders_df is not None:
         # Top performing category insight
         if "product_category_name_english" in orders_df.columns and "price" in orders_df.columns:
-            top_category = orders_df.groupby("product_category_name_english")["price"].sum().idxmax()
+            top_category = (
+                orders_df.groupby("product_category_name_english")["price"].sum().idxmax()
+            )
             top_revenue = orders_df.groupby("product_category_name_english")["price"].sum().max()
-            insights.append({
-                "type": "positive",
-                "category": "sales",
-                "message": f"Top category '{top_category}' generated R$ {top_revenue:,.0f} in revenue",
-                "suggestion": f"Consider expanding inventory in {top_category}",
-            })
+            insights.append(
+                {
+                    "type": "positive",
+                    "category": "sales",
+                    "message": f"Top category '{top_category}' generated R$ {top_revenue:,.0f} in revenue",
+                    "suggestion": f"Consider expanding inventory in {top_category}",
+                }
+            )
 
         # Growth opportunity
         if "customer_state" in orders_df.columns and "price" in orders_df.columns:
             state_revenue = orders_df.groupby("customer_state")["price"].sum().sort_values()
             bottom_states = state_revenue.head(5).index.tolist()
-            insights.append({
-                "type": "info",
-                "category": "growth",
-                "message": f"States with growth potential: {', '.join(bottom_states)}",
-                "suggestion": "Consider targeted marketing campaigns in these regions",
-            })
+            insights.append(
+                {
+                    "type": "info",
+                    "category": "growth",
+                    "message": f"States with growth potential: {', '.join(bottom_states)}",
+                    "suggestion": "Consider targeted marketing campaigns in these regions",
+                }
+            )
 
     if reviews_df is not None and "review_score" in reviews_df.columns:
         # Sentiment insight
         avg_rating = reviews_df["review_score"].mean()
-        five_star_pct = (len(reviews_df[reviews_df["review_score"] == 5]) / len(reviews_df) * 100) if len(reviews_df) > 0 else 0
 
         if avg_rating >= 4.0:
-            insights.append({
-                "type": "positive",
-                "category": "sentiment",
-                "message": f"Customer satisfaction is strong at {avg_rating:.1f} average rating",
-                "suggestion": "Leverage positive reviews in marketing materials",
-            })
+            insights.append(
+                {
+                    "type": "positive",
+                    "category": "sentiment",
+                    "message": f"Customer satisfaction is strong at {avg_rating:.1f} average rating",
+                    "suggestion": "Leverage positive reviews in marketing materials",
+                }
+            )
         else:
-            insights.append({
-                "type": "warning",
-                "category": "sentiment",
-                "message": f"Average rating {avg_rating:.1f} indicates room for improvement",
-                "suggestion": "Analyze negative reviews to identify common issues",
-            })
+            insights.append(
+                {
+                    "type": "warning",
+                    "category": "sentiment",
+                    "message": f"Average rating {avg_rating:.1f} indicates room for improvement",
+                    "suggestion": "Analyze negative reviews to identify common issues",
+                }
+            )
 
     return insights
 
@@ -1414,6 +1511,7 @@ def get_summary() -> dict:
 # ============================================
 # AWS Service Endpoints
 # ============================================
+
 
 @app.get("/cache/stats")
 def get_cache_stats() -> dict:
@@ -1506,6 +1604,7 @@ def get_aws_status() -> dict:
 # ============================================
 # Utilities
 # ============================================
+
 
 def estimate_cost(result: dict) -> float:
     """Estimate LLM cost based on token usage."""

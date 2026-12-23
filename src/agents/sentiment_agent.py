@@ -1,11 +1,11 @@
 """Sentiment analysis agent built on the RAG chain with AWS Comprehend enhancement."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 from src.agents.state import AgentState
-from src.retrieval.rag_chain import RAGChain, build_rag_chain
 from src.aws.comprehend import get_comprehend_client
+from src.retrieval.rag_chain import RAGChain, build_rag_chain
 
 
 @dataclass
@@ -29,7 +29,7 @@ class SentimentAgent:
         all_results = []
 
         for i in range(0, len(reviews), batch_size):
-            batch = reviews[i:i + batch_size]
+            batch = reviews[i : i + batch_size]
             results = self._comprehend.analyze_sentiment_batch(batch)
             all_results.extend(results)
 
@@ -48,7 +48,8 @@ class SentimentAgent:
 
         # Extract key phrases from negative reviews
         negative_reviews = [
-            reviews[i] for i, r in enumerate(all_results)
+            reviews[i]
+            for i, r in enumerate(all_results)
             if r.get("sentiment") == "NEGATIVE" and i < len(reviews)
         ]
 
@@ -85,12 +86,9 @@ class SentimentAgent:
         rag_result = self.chain.invoke(prompt)
 
         # Extract reviews from RAG source documents for Comprehend analysis
-        reviews_text = []
-        if rag_result and "source_documents" in rag_result:
-            for doc in rag_result.get("source_documents", []):
-                content = doc.page_content if hasattr(doc, "page_content") else str(doc)
-                if content and len(content) > 10:
-                    reviews_text.append(content[:5000])  # Comprehend limit
+        sources = rag_result.get("sources", [])
+        # Comprehend accepts at most 5000 characters per review
+        reviews_text = [doc["text"][:5000] for doc in sources if len(doc["text"]) > 10]
 
         # If we have reviews, enhance with Comprehend
         comprehend_result = {}
@@ -99,7 +97,8 @@ class SentimentAgent:
 
         # Combine results (using single RAG result)
         enhanced_result = {
-            "rag_summary": rag_result,
+            "rag_summary": rag_result.get("answer", ""),
+            "sources": sources,
             "reviews_analyzed": len(reviews_text),
             **comprehend_result,
         }
@@ -109,9 +108,13 @@ class SentimentAgent:
             analysis = comprehend_result["comprehend_analysis"]
             enhanced_result["enhanced_summary"] = {
                 "overall_sentiment": analysis["dominant_sentiment"].lower(),
-                "confidence": analysis["average_scores"].get(analysis["dominant_sentiment"].lower(), 0),
-                "positive_ratio": analysis["sentiment_distribution"]["POSITIVE"] / max(analysis["total_analyzed"], 1),
-                "negative_ratio": analysis["sentiment_distribution"]["NEGATIVE"] / max(analysis["total_analyzed"], 1),
+                "confidence": analysis["average_scores"].get(
+                    analysis["dominant_sentiment"].lower(), 0
+                ),
+                "positive_ratio": analysis["sentiment_distribution"]["POSITIVE"]
+                / max(analysis["total_analyzed"], 1),
+                "negative_ratio": analysis["sentiment_distribution"]["NEGATIVE"]
+                / max(analysis["total_analyzed"], 1),
                 "key_concerns": analysis["key_issues"],
             }
 
@@ -120,4 +123,3 @@ class SentimentAgent:
         agents_used.append("sentiment")
         state["agents_used"] = agents_used
         return state
-

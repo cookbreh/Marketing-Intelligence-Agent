@@ -72,4 +72,3 @@ if __name__ == "__main__":
     artifacts = run_etl()
     for name, path in artifacts.items():
         print(f"Saved {name}: {path}")
-

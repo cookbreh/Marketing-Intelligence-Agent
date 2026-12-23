@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Marketing Intelligence Agent - an AI-powered marketing analyst that answers natural language questions about sales, customer sentiment, and business trends using the Olist Brazilian E-commerce dataset (100K+ orders, 40K+ reviews).
+Marketing Intelligence Agent - an AI-powered marketing analyst that answers natural language questions about sales, customer sentiment, and business trends using the Olist Brazilian E-commerce dataset (98,666 orders, 40,977 reviews).
 
 ## Common Commands
 
@@ -19,7 +19,7 @@ uv sync --all-extras
 uv run uvicorn src.api.main:app --reload --port 8000
 
 # Start Streamlit UI (separate terminal)
-uv run streamlit run src/app/streamlit_app.py --server.port 8500
+uv run python -m streamlit run src/app/streamlit_app.py --server.port 8500
 
 # Run all tests
 uv run pytest
@@ -33,8 +33,11 @@ uv run pytest tests/e2e -v  # Requires API keys
 uv run pytest --cov=src --cov-report=html
 
 # Linting and formatting
-uv run ruff check src tests
-uv run ruff format src tests
+uv run ruff check src tests scripts
+uv run ruff format src tests scripts
+
+# Measure the forecast error
+uv run python -m scripts.backtest_forecast
 
 # Type checking
 uv run mypy src --ignore-missing-imports
@@ -56,7 +59,7 @@ The core orchestration pattern is in `src/agents/orchestrator.py`:
 2. Routes to one of three specialized agents based on intent:
    - **SalesAgent** (`src/agents/sales_agent.py`) - pandas-based revenue/order aggregations
    - **SentimentAgent** (`src/agents/sentiment_agent.py`) - RAG-powered review analysis using Qdrant
-   - **ForecastAgent** (`src/agents/forecast_agent.py`) - time-series predictions (moving average)
+   - **ForecastAgent** (`src/agents/forecast_agent.py`) - average of the last three full months, runs locally
 3. **Synthesizer** combines agent outputs into a cohesive response
 
 The state machine is defined using `langgraph.graph.StateGraph` with typed state in `src/agents/state.py`.
@@ -77,10 +80,8 @@ The state machine is defined using `langgraph.graph.StateGraph` with typed state
 ### Configuration
 
 All settings managed via pydantic-settings in `src/config/settings.py`. Key environment variables:
-- `XAI_API_KEY` - Primary LLM (Grok 4.1 Fast)
+- `XAI_API_KEY` - LLM (model set in `src/llm/clients.py`)
 - `QDRANT_URL`, `QDRANT_API_KEY` - Vector database
-- `GROQ_API_KEY` - Alternative LLM for development
-- `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` - Observability
 - `BEDROCK_ENABLED`, `USE_BEDROCK_FOR_INTENT` - AWS Bedrock integration flags
 
 ### Data Flow
@@ -91,7 +92,7 @@ All settings managed via pydantic-settings in `src/config/settings.py`. Key envi
 
 ## Key Patterns
 
-- **LLM calls** go through `src/llm/clients.py` which handles xAI/Groq API calls
+- **LLM calls** go through `src/llm/clients.py` which handles xAI API calls
 - **Agent state** uses TypedDict pattern from `src/agents/state.py` for type safety
 - **Settings** are cached via `@lru_cache` - use `get_settings()` to access
 - **Tests** are organized by type: `tests/unit/`, `tests/integration/`, `tests/e2e/`

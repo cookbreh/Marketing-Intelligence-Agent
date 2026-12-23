@@ -28,8 +28,12 @@ class BedrockClient:
         self.client = boto3.client(
             "bedrock-runtime",
             region_name=settings.aws_region,
-            aws_access_key_id=settings.aws_access_key_id.get_secret_value() if settings.aws_access_key_id else None,
-            aws_secret_access_key=settings.aws_secret_access_key.get_secret_value() if settings.aws_secret_access_key else None,
+            aws_access_key_id=settings.aws_access_key_id.get_secret_value()
+            if settings.aws_access_key_id
+            else None,
+            aws_secret_access_key=settings.aws_secret_access_key.get_secret_value()
+            if settings.aws_secret_access_key
+            else None,
         )
         self._enabled = bool(settings.aws_access_key_id)
 

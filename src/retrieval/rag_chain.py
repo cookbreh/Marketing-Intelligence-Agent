@@ -4,21 +4,21 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import math
 import re
 import time
 from collections import Counter
-from functools import lru_cache
 from pathlib import Path
-from typing import Iterable, List
+from typing import Iterable
 
 from qdrant_client import QdrantClient
-from qdrant_client.http import models as rest
 from sentence_transformers import SentenceTransformer
 
 from src.config.settings import get_settings
 from src.llm.clients import call_xai_chat
 
+logger = logging.getLogger(__name__)
 
 # Simple in-memory cache for retrieval results
 _retrieval_cache: dict[str, tuple[list[dict], float]] = {}
@@ -78,8 +78,7 @@ class LexicalCorpus:
                 scores.append((score, record))
         scores.sort(key=lambda pair: pair[0], reverse=True)
         return [
-            {"id": rec["id"], "text": rec["text"], "score": score}
-            for score, rec in scores[:limit]
+            {"id": rec["id"], "text": rec["text"], "score": score} for score, rec in scores[:limit]
         ]
 
     def _bm25(self, token: str, record: dict, k1: float = 1.5, b: float = 0.75) -> float:
@@ -113,19 +112,19 @@ class HybridRetriever:
     def _vector_results(self, query: str, limit: int) -> list[dict]:
         try:
             vector = self.embedder.encode(query).tolist()
-            hits = self.client.search(
+            hits = self.client.query_points(
                 collection_name=self.collection,
-                query_vector=vector,
+                query=vector,
                 limit=limit,
                 with_payload=True,
-            )
+            ).points
             return [
                 {"id": hit.id, "text": hit.payload.get("text", ""), "score": float(hit.score)}
                 for hit in hits
                 if hit.payload
             ]
         except Exception as e:
-            print(f"Qdrant search error: {e}")
+            logger.warning("Vector search failed, using keyword search only: %s", e)
             return []
 
     def retrieve(self, query: str, limit: int = 6) -> list[dict]:
@@ -182,7 +181,7 @@ class RAGChain:
         if not docs:
             return {
                 "answer": "No relevant customer reviews found for this query. The review database may need to be indexed.",
-                "sources": []
+                "sources": [],
             }
 
         context = self._format_context(docs)
@@ -225,4 +224,3 @@ def build_rag_chain() -> RAGChain:
     lexical = LexicalCorpus(lex_path) if lex_path.exists() else None
     retriever = HybridRetriever(client, embedder, settings.qdrant_collection, lexical)
     return RAGChain(retriever)
-

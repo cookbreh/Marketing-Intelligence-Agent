@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pandas as pd
 
-from src.config.settings import get_settings
 from src.agents.state import AgentState
+from src.config.settings import get_settings
 
 
 @dataclass
@@ -17,7 +17,9 @@ class SalesAgent:
 
     def __post_init__(self) -> None:
         settings = get_settings()
-        self.orders_view_path = self.orders_view_path or Path(settings.data_processed_dir) / "orders_view.parquet"
+        self.orders_view_path = (
+            self.orders_view_path or Path(settings.data_processed_dir) / "orders_view.parquet"
+        )
         if not self.orders_view_path.exists():
             raise FileNotFoundError(
                 f"{self.orders_view_path} not found. Run src/data/etl.py to generate processed views."
@@ -48,7 +50,11 @@ class SalesAgent:
     def revenue_by_category(self, limit: int = 10) -> dict:
         revenue = (
             self.df.groupby(["product_category_name_english"])
-            .agg(total_revenue=("price", "sum"), avg_ticket=("price", "mean"), orders=("order_id", "nunique"))
+            .agg(
+                total_revenue=("price", "sum"),
+                avg_ticket=("price", "mean"),
+                orders=("order_id", "nunique"),
+            )
             .reset_index()
             .sort_values("total_revenue", ascending=False)
             .head(limit)
@@ -101,4 +107,3 @@ class SalesAgent:
             "summary": by_state.to_dict(orient="records"),
             "currency": "BRL",
         }
-

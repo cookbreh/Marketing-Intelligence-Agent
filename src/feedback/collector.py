@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import json
 import hashlib
+import json
 import pickle
 from datetime import datetime
 from functools import lru_cache
@@ -205,7 +205,13 @@ class FeedbackCollector:
             positive_idx = list(self._model.classes_).index(1) if 1 in self._model.classes_ else 0
             confidence = proba[positive_idx]
 
-            prediction = "likely_positive" if confidence > 0.6 else "likely_negative" if confidence < 0.4 else "uncertain"
+            prediction = (
+                "likely_positive"
+                if confidence > 0.6
+                else "likely_negative"
+                if confidence < 0.4
+                else "uncertain"
+            )
 
             # Find similar queries
             similar_positive_rate = self._find_similar_feedback_rate(query)
@@ -238,7 +244,9 @@ class FeedbackCollector:
 
         try:
             query_vec = self._vectorizer.transform([query]).toarray()[0]
-            all_vecs = self._vectorizer.transform([f["query"] for f in self._feedback_cache]).toarray()
+            all_vecs = self._vectorizer.transform(
+                [f["query"] for f in self._feedback_cache]
+            ).toarray()
 
             # Cosine similarity
             similarities = np.dot(all_vecs, query_vec) / (
@@ -247,7 +255,9 @@ class FeedbackCollector:
 
             # Get top 5 similar
             top_indices = np.argsort(similarities)[-5:]
-            similar_feedback = [self._feedback_cache[i] for i in top_indices if similarities[i] > 0.3]
+            similar_feedback = [
+                self._feedback_cache[i] for i in top_indices if similarities[i] > 0.3
+            ]
 
             if not similar_feedback:
                 return None
@@ -268,44 +278,58 @@ class FeedbackCollector:
 
         # Check overall positive rate
         if stats["positive_rate"] < 0.6:
-            suggestions.append({
-                "type": "warning",
-                "message": f"Overall satisfaction is {stats['positive_rate']:.0%}. Consider reviewing response quality.",
-            })
+            suggestions.append(
+                {
+                    "type": "warning",
+                    "message": f"Overall satisfaction is {stats['positive_rate']:.0%}. Consider reviewing response quality.",
+                }
+            )
 
         # Check by intent
         for intent, data in stats["by_intent"].items():
             if data["total"] >= 5:
                 rate = data["positive"] / data["total"]
                 if rate < 0.5:
-                    suggestions.append({
-                        "type": "warning",
-                        "message": f"'{intent}' queries have low satisfaction ({rate:.0%}). Review {intent} agent.",
-                    })
+                    suggestions.append(
+                        {
+                            "type": "warning",
+                            "message": f"'{intent}' queries have low satisfaction ({rate:.0%}). Review {intent} agent.",
+                        }
+                    )
 
         # Check by agent
         for agent, data in stats["by_agent"].items():
             if data["total"] >= 5:
                 rate = data["positive"] / data["total"]
                 if rate < 0.5:
-                    suggestions.append({
-                        "type": "warning",
-                        "message": f"'{agent}' has low satisfaction ({rate:.0%}). Consider improvements.",
-                    })
+                    suggestions.append(
+                        {
+                            "type": "warning",
+                            "message": f"'{agent}' has low satisfaction ({rate:.0%}). Consider improvements.",
+                        }
+                    )
 
         # Check trend
         if stats["recent_trend"] == "declining":
-            suggestions.append({
-                "type": "alert",
-                "message": "Recent feedback shows declining satisfaction. Investigate recent changes.",
-            })
+            suggestions.append(
+                {
+                    "type": "alert",
+                    "message": "Recent feedback shows declining satisfaction. Investigate recent changes.",
+                }
+            )
         elif stats["recent_trend"] == "improving":
-            suggestions.append({
-                "type": "positive",
-                "message": "Feedback trend is improving! Recent changes are working well.",
-            })
+            suggestions.append(
+                {
+                    "type": "positive",
+                    "message": "Feedback trend is improving! Recent changes are working well.",
+                }
+            )
 
-        return suggestions if suggestions else [{"type": "positive", "message": "System is performing well based on feedback."}]
+        return (
+            suggestions
+            if suggestions
+            else [{"type": "positive", "message": "System is performing well based on feedback."}]
+        )
 
     def get_recent_feedback(self, limit: int = 10) -> list[dict]:
         """Get recent feedback entries."""
@@ -314,8 +338,7 @@ class FeedbackCollector:
     def get_successful_queries(self, limit: int = 5) -> list[str]:
         """Get examples of queries that received positive feedback."""
         positive_queries = [
-            f["query"] for f in self._feedback_cache
-            if f.get("rating") == "positive"
+            f["query"] for f in self._feedback_cache if f.get("rating") == "positive"
         ]
         # Return unique queries, most recent first
         seen = set()
@@ -335,10 +358,7 @@ class FeedbackCollector:
 
         try:
             # Get positive feedback queries
-            positive_feedback = [
-                f for f in self._feedback_cache
-                if f.get("rating") == "positive"
-            ]
+            positive_feedback = [f for f in self._feedback_cache if f.get("rating") == "positive"]
 
             if not positive_feedback:
                 return None

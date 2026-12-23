@@ -16,7 +16,9 @@ from sentence_transformers import SentenceTransformer
 from src.config.settings import get_settings
 
 
-def iter_chunks(texts: Iterable[str], chunk_size: int = 512, chunk_overlap: int = 50) -> Iterator[str]:
+def iter_chunks(
+    texts: Iterable[str], chunk_size: int = 512, chunk_overlap: int = 50
+) -> Iterator[str]:
     splitter = RecursiveCharacterTextSplitter(
         chunk_size=chunk_size,
         chunk_overlap=chunk_overlap,
@@ -79,10 +81,11 @@ def index_reviews(
     with lex_path.open("w", encoding="utf-8") as fh:
         for item in payload_corpus:
             fh.write(json.dumps(item, ensure_ascii=False) + "\n")
-    print(f"Indexed {len(payload_corpus)} review chunks into Qdrant ({settings.qdrant_collection}).")
+    print(
+        f"Indexed {len(payload_corpus)} review chunks into Qdrant ({settings.qdrant_collection})."
+    )
     print(f"Wrote lexical corpus to {lex_path}")
 
 
 if __name__ == "__main__":
     index_reviews()
-

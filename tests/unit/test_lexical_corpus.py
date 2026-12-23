@@ -24,4 +24,3 @@ def test_lexical_corpus_prefers_matching_docs(corpus_file: Path):
     hits = corpus.search("shipping problems", limit=2)
     assert hits
     assert hits[0]["id"] == "1"
-

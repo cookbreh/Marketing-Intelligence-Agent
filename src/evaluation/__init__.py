@@ -1,2 +1,1 @@
-"""Evaluation helpers (RAGAS, Langfuse metrics, etc.)."""
-
+"""Evaluation helpers (RAGAS)."""

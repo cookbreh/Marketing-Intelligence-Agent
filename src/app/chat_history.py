@@ -62,13 +62,15 @@ class ChatHistoryManager:
                     data = json.load(f)
                     messages = data.get("messages", [])
                     user_msgs = [m for m in messages if m.get("role") == "user"]
-                    sessions.append({
-                        "session_id": data.get("session_id", session_file.stem),
-                        "updated_at": data.get("updated_at"),
-                        "message_count": len(messages),
-                        "query_count": len(user_msgs),
-                        "preview": user_msgs[0].get("query", "")[:50] if user_msgs else "",
-                    })
+                    sessions.append(
+                        {
+                            "session_id": data.get("session_id", session_file.stem),
+                            "updated_at": data.get("updated_at"),
+                            "message_count": len(messages),
+                            "query_count": len(user_msgs),
+                            "preview": user_msgs[0].get("query", "")[:50] if user_msgs else "",
+                        }
+                    )
             except (json.JSONDecodeError, IOError):
                 continue
         # Sort by most recent first
@@ -97,7 +99,15 @@ class ChatHistoryManager:
         from io import StringIO
 
         output = StringIO()
-        fieldnames = ["role", "query", "answer", "agents_used", "execution_time", "cost", "timestamp"]
+        fieldnames = [
+            "role",
+            "query",
+            "answer",
+            "agents_used",
+            "execution_time",
+            "cost",
+            "timestamp",
+        ]
         writer = csv.DictWriter(output, fieldnames=fieldnames, extrasaction="ignore")
         writer.writeheader()
 

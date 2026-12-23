@@ -15,8 +15,14 @@ build/
 
 # Data artifacts
 data/raw/
-data/processed/
+
+# Created while the app runs
+data/chat_history/
+data/feedback/
 notebooks/.ipynb_checkpoints/
+
+# Local tool settings
+.claude/settings.local.json
 
 # OS junk
 .DS_Store

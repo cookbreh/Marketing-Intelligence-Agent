@@ -117,4 +117,3 @@ TABLES: dict[str, Table] = {
         columns=("product_category_name", "product_category_name_english"),
     ),
 }
-

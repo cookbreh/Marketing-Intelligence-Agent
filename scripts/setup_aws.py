@@ -28,9 +28,9 @@ from src.config.settings import get_settings
 
 def print_header(text: str) -> None:
     """Print a formatted header."""
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print(f"  {text}")
-    print('='*60)
+    print("=" * 60)
 
 
 def print_status(name: str, status: str, details: str = "") -> None:
@@ -147,9 +147,7 @@ class AWSSetup:
                     else:
                         self.s3.create_bucket(
                             Bucket=bucket_name,
-                            CreateBucketConfiguration={
-                                "LocationConstraint": self.region
-                            },
+                            CreateBucketConfiguration={"LocationConstraint": self.region},
                         )
 
                     # Enable versioning
@@ -188,7 +186,9 @@ class AWSSetup:
                     self.results["s3"] = {"status": "error", "error": str(create_error)}
 
             elif error_code == "403":
-                print_status("Bucket", "error", "Access denied - bucket may exist in another account")
+                print_status(
+                    "Bucket", "error", "Access denied - bucket may exist in another account"
+                )
                 self.results["s3"] = {"status": "error", "error": "Access denied"}
             else:
                 print_status("Bucket", "error", str(e))
@@ -206,33 +206,54 @@ class AWSSetup:
             "widgets": [
                 {
                     "type": "metric",
-                    "x": 0, "y": 0, "width": 12, "height": 6,
+                    "x": 0,
+                    "y": 0,
+                    "width": 12,
+                    "height": 6,
                     "properties": {
                         "title": "Query Volume & Latency",
                         "metrics": [
                             [namespace, "QueryCount", {"stat": "Sum", "period": 300}],
-                            [namespace, "QueryLatency", {"stat": "Average", "period": 300, "yAxis": "right"}],
+                            [
+                                namespace,
+                                "QueryLatency",
+                                {"stat": "Average", "period": 300, "yAxis": "right"},
+                            ],
                         ],
                         "view": "timeSeries",
                         "region": self.region,
-                    }
+                    },
                 },
                 {
                     "type": "metric",
-                    "x": 12, "y": 0, "width": 12, "height": 6,
+                    "x": 12,
+                    "y": 0,
+                    "width": 12,
+                    "height": 6,
                     "properties": {
                         "title": "Cache Performance",
                         "metrics": [
-                            [namespace, "CacheHit", {"stat": "Sum", "period": 300, "color": "#2ca02c"}],
-                            [namespace, "CacheMiss", {"stat": "Sum", "period": 300, "color": "#d62728"}],
+                            [
+                                namespace,
+                                "CacheHit",
+                                {"stat": "Sum", "period": 300, "color": "#2ca02c"},
+                            ],
+                            [
+                                namespace,
+                                "CacheMiss",
+                                {"stat": "Sum", "period": 300, "color": "#d62728"},
+                            ],
                         ],
                         "view": "timeSeries",
                         "region": self.region,
-                    }
+                    },
                 },
                 {
                     "type": "metric",
-                    "x": 0, "y": 6, "width": 12, "height": 6,
+                    "x": 0,
+                    "y": 6,
+                    "width": 12,
+                    "height": 6,
                     "properties": {
                         "title": "Agent Invocations",
                         "metrics": [
@@ -242,11 +263,14 @@ class AWSSetup:
                         ],
                         "view": "timeSeries",
                         "region": self.region,
-                    }
+                    },
                 },
                 {
                     "type": "metric",
-                    "x": 12, "y": 6, "width": 12, "height": 6,
+                    "x": 12,
+                    "y": 6,
+                    "width": 12,
+                    "height": 6,
                     "properties": {
                         "title": "LLM Cost (USD)",
                         "metrics": [
@@ -254,19 +278,26 @@ class AWSSetup:
                         ],
                         "view": "timeSeries",
                         "region": self.region,
-                    }
+                    },
                 },
                 {
                     "type": "metric",
-                    "x": 0, "y": 12, "width": 24, "height": 4,
+                    "x": 0,
+                    "y": 12,
+                    "width": 24,
+                    "height": 4,
                     "properties": {
                         "title": "Errors",
                         "metrics": [
-                            [namespace, "ErrorCount", {"stat": "Sum", "period": 300, "color": "#d62728"}],
+                            [
+                                namespace,
+                                "ErrorCount",
+                                {"stat": "Sum", "period": 300, "color": "#d62728"},
+                            ],
                         ],
                         "view": "timeSeries",
                         "region": self.region,
-                    }
+                    },
                 },
             ]
         }
@@ -343,11 +374,17 @@ class AWSSetup:
 
             if existing_pool:
                 pool_id = existing_pool["Id"]
-                print_status("User Pool", "success", f"'{pool_name}' already exists (ID: {pool_id})")
+                print_status(
+                    "User Pool", "success", f"'{pool_name}' already exists (ID: {pool_id})"
+                )
 
                 # Get app client
                 clients = self.cognito.list_user_pool_clients(UserPoolId=pool_id, MaxResults=10)
-                client_id = clients["UserPoolClients"][0]["ClientId"] if clients["UserPoolClients"] else None
+                client_id = (
+                    clients["UserPoolClients"][0]["ClientId"]
+                    if clients["UserPoolClients"]
+                    else None
+                )
 
                 self.results["cognito"] = {
                     "status": "exists",
@@ -428,9 +465,7 @@ class AWSSetup:
 
         try:
             # Just verify we can access Bedrock API
-            response = self.bedrock.list_foundation_models(
-                byOutputModality="TEXT"
-            )
+            self.bedrock.list_foundation_models(byOutputModality="TEXT")
 
             # Models auto-enable, so mark all as ready
             for model_id, name in models_to_check:
@@ -471,15 +506,17 @@ class AWSSetup:
             env_additions.append(f"COGNITO_CLIENT_ID={self.results['cognito']['client_id']}")
 
         # Enable features
-        env_additions.extend([
-            "",
-            "# Enable all AWS features",
-            "CACHE_ENABLED=true",
-            "USE_DYNAMODB_CACHE=true",
-            "BEDROCK_ENABLED=true",
-            "USE_BEDROCK_FOR_INTENT=true",
-            "USE_BEDROCK_FOR_SYNTHESIS=false",  # Keep Grok for main synthesis
-        ])
+        env_additions.extend(
+            [
+                "",
+                "# Enable all AWS features",
+                "CACHE_ENABLED=true",
+                "USE_DYNAMODB_CACHE=true",
+                "BEDROCK_ENABLED=true",
+                "USE_BEDROCK_FOR_INTENT=true",
+                "USE_BEDROCK_FOR_SYNTHESIS=false",  # Keep Grok for main synthesis
+            ]
+        )
 
         print("\n  Add these to your .env file:")
         print("  " + "-" * 40)
@@ -509,12 +546,12 @@ class AWSSetup:
 
         # CloudWatch dashboard URL
         if self.results.get("cloudwatch", {}).get("dashboard_url"):
-            print(f"\n  CloudWatch Dashboard:")
+            print("\n  CloudWatch Dashboard:")
             print(f"     {self.results['cloudwatch']['dashboard_url']}")
 
         # Bedrock console
         if self.results.get("bedrock", {}).get("console_url"):
-            print(f"\n  Bedrock Console:")
+            print("\n  Bedrock Console:")
             print(f"     {self.results['bedrock']['console_url']}")
 
         print("\n" + "=" * 60)

@@ -5,7 +5,6 @@ from typing import Annotated, Literal, TypedDict
 from langchain_core.messages import BaseMessage
 from langgraph.graph import add_messages
 
-
 Intent = Literal["sales", "sentiment", "forecast", "multi"]
 
 
@@ -21,4 +20,3 @@ class AgentState(TypedDict, total=False):
     agents_used: list[str]
     input_tokens: int
     output_tokens: int
-

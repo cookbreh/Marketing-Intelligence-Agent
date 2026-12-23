@@ -17,6 +17,7 @@ from src.config.settings import get_settings
 @dataclass
 class CacheEntry:
     """Represents a cached query result."""
+
     query_hash: str
     query: str
     answer: str
@@ -53,8 +54,12 @@ class QueryCache:
             self.dynamodb = boto3.resource(
                 "dynamodb",
                 region_name=settings.aws_region,
-                aws_access_key_id=settings.aws_access_key_id.get_secret_value() if settings.aws_access_key_id else None,
-                aws_secret_access_key=settings.aws_secret_access_key.get_secret_value() if settings.aws_secret_access_key else None,
+                aws_access_key_id=settings.aws_access_key_id.get_secret_value()
+                if settings.aws_access_key_id
+                else None,
+                aws_secret_access_key=settings.aws_secret_access_key.get_secret_value()
+                if settings.aws_secret_access_key
+                else None,
             )
 
         self.table = None

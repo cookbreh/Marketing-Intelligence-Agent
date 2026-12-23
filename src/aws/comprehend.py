@@ -21,8 +21,12 @@ class ComprehendClient:
         self.client = boto3.client(
             "comprehend",
             region_name=settings.aws_region,
-            aws_access_key_id=settings.aws_access_key_id.get_secret_value() if settings.aws_access_key_id else None,
-            aws_secret_access_key=settings.aws_secret_access_key.get_secret_value() if settings.aws_secret_access_key else None,
+            aws_access_key_id=settings.aws_access_key_id.get_secret_value()
+            if settings.aws_access_key_id
+            else None,
+            aws_secret_access_key=settings.aws_secret_access_key.get_secret_value()
+            if settings.aws_secret_access_key
+            else None,
         )
         self._enabled = bool(settings.aws_access_key_id)
 
@@ -48,10 +52,7 @@ class ComprehendClient:
             # Truncate if too long (Comprehend limit is 5000 bytes)
             text = text[:5000]
 
-            response = self.client.detect_sentiment(
-                Text=text,
-                LanguageCode=language
-            )
+            response = self.client.detect_sentiment(Text=text, LanguageCode=language)
 
             return {
                 "sentiment": response["Sentiment"],  # POSITIVE, NEGATIVE, NEUTRAL, MIXED
@@ -64,11 +65,13 @@ class ComprehendClient:
                 "source": "comprehend",
             }
 
-        except ClientError as e:
+        except ClientError:
             # Fallback to simple analysis
             return self._fallback_sentiment(text)
 
-    def analyze_sentiment_batch(self, texts: list[str], language: str = "en") -> list[dict[str, Any]]:
+    def analyze_sentiment_batch(
+        self, texts: list[str], language: str = "en"
+    ) -> list[dict[str, Any]]:
         """Analyze sentiment of multiple texts (up to 25).
 
         Args:
@@ -85,23 +88,22 @@ class ComprehendClient:
             # Comprehend batch limit is 25 documents
             texts = [t[:5000] for t in texts[:25]]
 
-            response = self.client.batch_detect_sentiment(
-                TextList=texts,
-                LanguageCode=language
-            )
+            response = self.client.batch_detect_sentiment(TextList=texts, LanguageCode=language)
 
             results = []
             for item in response["ResultList"]:
-                results.append({
-                    "sentiment": item["Sentiment"],
-                    "scores": {
-                        "positive": item["SentimentScore"]["Positive"],
-                        "negative": item["SentimentScore"]["Negative"],
-                        "neutral": item["SentimentScore"]["Neutral"],
-                        "mixed": item["SentimentScore"]["Mixed"],
-                    },
-                    "source": "comprehend",
-                })
+                results.append(
+                    {
+                        "sentiment": item["Sentiment"],
+                        "scores": {
+                            "positive": item["SentimentScore"]["Positive"],
+                            "negative": item["SentimentScore"]["Negative"],
+                            "neutral": item["SentimentScore"]["Neutral"],
+                            "mixed": item["SentimentScore"]["Mixed"],
+                        },
+                        "source": "comprehend",
+                    }
+                )
 
             return results
 
@@ -124,10 +126,7 @@ class ComprehendClient:
         try:
             text = text[:5000]
 
-            response = self.client.detect_key_phrases(
-                Text=text,
-                LanguageCode=language
-            )
+            response = self.client.detect_key_phrases(Text=text, LanguageCode=language)
 
             return [
                 {
@@ -156,10 +155,7 @@ class ComprehendClient:
         try:
             text = text[:5000]
 
-            response = self.client.detect_entities(
-                Text=text,
-                LanguageCode=language
-            )
+            response = self.client.detect_entities(Text=text, LanguageCode=language)
 
             return [
                 {
@@ -190,10 +186,7 @@ class ComprehendClient:
         topics = [p["text"] for p in key_phrases[:5]]
 
         # Determine if it's a complaint
-        is_complaint = (
-            sentiment["sentiment"] == "NEGATIVE" or
-            sentiment["scores"]["negative"] > 0.6
-        )
+        is_complaint = sentiment["sentiment"] == "NEGATIVE" or sentiment["scores"]["negative"] > 0.6
 
         return {
             "sentiment": sentiment,
@@ -205,15 +198,37 @@ class ComprehendClient:
                 "overall": sentiment["sentiment"].lower(),
                 "confidence": max(sentiment["scores"].values()),
                 "main_topics": topics[:3],
-            }
+            },
         }
 
     def _fallback_sentiment(self, text: str) -> dict[str, Any]:
         """Simple keyword-based sentiment fallback."""
         text_lower = text.lower()
 
-        positive_words = ["good", "great", "excellent", "amazing", "love", "best", "perfect", "happy", "satisfied", "recommend"]
-        negative_words = ["bad", "terrible", "awful", "hate", "worst", "poor", "disappointed", "broken", "never", "problem"]
+        positive_words = [
+            "good",
+            "great",
+            "excellent",
+            "amazing",
+            "love",
+            "best",
+            "perfect",
+            "happy",
+            "satisfied",
+            "recommend",
+        ]
+        negative_words = [
+            "bad",
+            "terrible",
+            "awful",
+            "hate",
+            "worst",
+            "poor",
+            "disappointed",
+            "broken",
+            "never",
+            "problem",
+        ]
 
         pos_count = sum(1 for w in positive_words if w in text_lower)
         neg_count = sum(1 for w in negative_words if w in text_lower)

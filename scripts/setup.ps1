@@ -31,7 +31,6 @@ Write-Host ""
 Write-Host "[2/7] Setting up Python environment..." -ForegroundColor Yellow
 uv sync --all-extras
 if ($LASTEXITCODE -ne 0) { Write-Host "Failed to sync dependencies" -ForegroundColor Red; exit 1 }
-uv pip install pytest pytest-asyncio pytest-cov
 Write-Host "Dependencies installed" -ForegroundColor Green
 
 # Step 3: Check .env file
