@@ -16,6 +16,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
+from src.app.api_cache import cache_answers
 from src.app.chat_history import get_history_manager
 from src.feedback.collector import get_feedback_collector
 
@@ -141,55 +142,48 @@ def call_api_streaming(query: str, context: List[Dict] = None):
         yield json.dumps(result)
 
 
-@st.cache_data(ttl=30)  # Cache for 30 seconds
+@cache_answers(ttl=30, failed={"status": "offline"})
 def get_api_health() -> Dict[str, Any]:
     """Check API health status."""
-    try:
-        with httpx.Client(timeout=5.0) as client:
-            response = client.get(f"{API_BASE}/health")
-            return response.json() if response.status_code == 200 else {"status": "unhealthy"}
-    except Exception:
-        return {"status": "offline"}
+    with httpx.Client(timeout=5.0) as client:
+        response = client.get(f"{API_BASE}/health")
+        return response.json() if response.status_code == 200 else {"status": "unhealthy"}
 
 
-@st.cache_data(ttl=60)  # Cache for 60 seconds - this is the heavy one!
+@cache_answers(ttl=60, failed={})  # The heavy one
 def get_api_stats() -> Dict[str, Any]:
     """Get dataset statistics from API."""
-    try:
-        with httpx.Client(timeout=15.0) as client:
-            response = client.get(f"{API_BASE}/stats")
-            if response.status_code == 200:
-                data = response.json()
-                # Also get categories and monthly revenue
-                cat_resp = client.get(f"{API_BASE}/stats/categories?limit=10")
-                monthly_resp = client.get(f"{API_BASE}/stats/monthly-revenue")
-                state_resp = client.get(f"{API_BASE}/stats/by-state?limit=15")
-                ratings_resp = client.get(f"{API_BASE}/stats/ratings")
-                forecast_resp = client.get(f"{API_BASE}/stats/forecast-demo")
-                geo_resp = client.get(f"{API_BASE}/stats/geo-map?limit=100")
-                anomaly_resp = client.get(f"{API_BASE}/stats/anomalies")
-                if cat_resp.status_code == 200:
-                    data["top_categories"] = cat_resp.json()
-                if monthly_resp.status_code == 200:
-                    data["monthly_revenue"] = monthly_resp.json()
-                if state_resp.status_code == 200:
-                    data["by_state"] = state_resp.json()
-                if ratings_resp.status_code == 200:
-                    data["ratings"] = ratings_resp.json()
-                if forecast_resp.status_code == 200:
-                    data["forecast_demo"] = forecast_resp.json()
-                if geo_resp.status_code == 200:
-                    data["geo_map"] = geo_resp.json()
-                if anomaly_resp.status_code == 200:
-                    data["anomalies"] = anomaly_resp.json()
-                data["date_range"] = {
-                    "start": data.get("date_range_start", "N/A"),
-                    "end": data.get("date_range_end", "N/A"),
-                }
-                return data
-            return {}
-    except Exception:
-        return {}
+    with httpx.Client(timeout=15.0) as client:
+        response = client.get(f"{API_BASE}/stats")
+        response.raise_for_status()
+        data = response.json()
+        # Also get categories and monthly revenue
+        cat_resp = client.get(f"{API_BASE}/stats/categories?limit=10")
+        monthly_resp = client.get(f"{API_BASE}/stats/monthly-revenue")
+        state_resp = client.get(f"{API_BASE}/stats/by-state?limit=15")
+        ratings_resp = client.get(f"{API_BASE}/stats/ratings")
+        forecast_resp = client.get(f"{API_BASE}/stats/forecast-demo")
+        geo_resp = client.get(f"{API_BASE}/stats/geo-map?limit=100")
+        anomaly_resp = client.get(f"{API_BASE}/stats/anomalies")
+        if cat_resp.status_code == 200:
+            data["top_categories"] = cat_resp.json()
+        if monthly_resp.status_code == 200:
+            data["monthly_revenue"] = monthly_resp.json()
+        if state_resp.status_code == 200:
+            data["by_state"] = state_resp.json()
+        if ratings_resp.status_code == 200:
+            data["ratings"] = ratings_resp.json()
+        if forecast_resp.status_code == 200:
+            data["forecast_demo"] = forecast_resp.json()
+        if geo_resp.status_code == 200:
+            data["geo_map"] = geo_resp.json()
+        if anomaly_resp.status_code == 200:
+            data["anomalies"] = anomaly_resp.json()
+        data["date_range"] = {
+            "start": data.get("date_range_start", "N/A"),
+            "end": data.get("date_range_end", "N/A"),
+        }
+        return data
 
 
 @st.cache_data(ttl=60)  # Cache for 60 seconds
@@ -215,17 +209,13 @@ def get_aws_status() -> Dict[str, Any]:
         return {}
 
 
-@st.cache_data(ttl=120)  # Cache for 2 minutes - ML data doesn't change often
+@cache_answers(ttl=120, failed={})  # ML data doesn't change often
 def get_ml_data(endpoint: str) -> Dict[str, Any]:
     """Fetch ML analytics data from API."""
-    try:
-        with httpx.Client(timeout=30.0) as client:
-            response = client.get(f"{API_BASE}/stats/ml/{endpoint}")
-            if response.status_code == 200:
-                return response.json()
-            return {}
-    except Exception:
-        return {}
+    with httpx.Client(timeout=30.0) as client:
+        response = client.get(f"{API_BASE}/stats/ml/{endpoint}")
+        response.raise_for_status()
+        return response.json()
 
 
 def get_suggested_questions(query: str, answer: str) -> List[str]:
@@ -1098,7 +1088,9 @@ with tab_dashboard:
                 unsafe_allow_html=True,
             )
     else:
-        st.warning("Unable to fetch dashboard data. Make sure the API is running.")
+        st.warning(
+            "The API is not reachable yet. The first start can take a minute, then reload this page."
+        )
 
 
 # ============== TAB 1: CHAT ==============
@@ -2380,7 +2372,9 @@ with tab_explorer:
         with col_date2:
             st.info(f"End: {stats.get('date_range', {}).get('end', 'N/A')}")
     else:
-        st.warning("Unable to fetch dataset statistics. Make sure the API is running.")
+        st.warning(
+            "The API is not reachable yet. The first start can take a minute, then reload this page."
+        )
 
 
 # ============== TAB 3: SYSTEM INFO ==============

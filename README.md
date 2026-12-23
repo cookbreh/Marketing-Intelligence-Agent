@@ -53,7 +53,7 @@ uv run uvicorn src.api.main:app --port 8000
 uv run python -m streamlit run src/app/streamlit_app.py --server.port 8500
 ```
 
-The app is now at http://localhost:8500. The dashboard and the data explorer need no keys. For the chat, copy `.env.example` to `.env` and add:
+Wait until the first terminal shows `Uvicorn running`. The very first start can take a minute or longer. The app is then at http://localhost:8500. The dashboard and the data explorer need no keys. For the chat, copy `.env.example` to `.env` and add:
 
 | Key | Needed for |
 | --- | --- |
